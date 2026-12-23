@@ -2,9 +2,9 @@
 
 import {FirmwareUpdateStatus} from "@/api/resource-management/client";
 
-const emit = defineEmits(['click']);
+defineEmits(['click']);
 
-const props = defineProps({
+defineProps({
   firmwareUpdateStatus: {
     type: String,
     required: false,

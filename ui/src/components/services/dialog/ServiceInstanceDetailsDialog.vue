@@ -21,7 +21,10 @@
             <progress-circular />
           </div>
 
-          <div v-else-if="apiStateError" class="mt-8">
+          <div
+            v-else-if="apiStateError"
+            class="mt-8"
+          >
             Error loading service details
           </div>
 
@@ -105,6 +108,13 @@
                       >
                         {{ resourceById(serviceInstance.resourceId).hostname }}
                       </a>
+                      <span v-else-if="clusterById(serviceInstance.resourceId) !== undefined">
+                        <v-icon
+                          icon="mdi-server-network"
+                          size="small"
+                        />
+                        {{ clusterById(serviceInstance.resourceId).name }}
+                      </span>
                       <div v-else>
                         -
                       </div>
@@ -272,11 +282,13 @@ import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import {storeToRefs} from "pinia";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import {useEnvStore} from "@/stores/environmentStore";
+import {encodeAasId} from "@/utils/aasId";
 
 export default {
     name: 'ServiceInstanceDetailsDialog',
@@ -288,6 +300,7 @@ export default {
         default: null
       }
     },
+    emits: ['closed'],
     setup(){
       const envStore = useEnvStore();
       const serviceInstancesStore = useServiceInstancesStore();
@@ -296,7 +309,8 @@ export default {
       const {serviceInstanceGroupById} = storeToRefs(serviceInstancesStore)
       const {serviceOfferingById} = storeToRefs(serviceOfferingsStore)
       const {resourceById} = storeToRefs(resourceDevicesStore)
-      return {envStore, serviceInstancesStore, resourceDevicesStore, serviceOfferingById, serviceInstanceGroupById, resourceById};
+      const {clusterById} = storeToRefs(useResourceClustersStore())
+      return {envStore, serviceInstancesStore, resourceDevicesStore, serviceOfferingById, serviceInstanceGroupById, resourceById, clusterById};
     },
     data () {
       return {
@@ -326,7 +340,7 @@ export default {
     watch: {
       serviceInstance: {
         immediate: true,
-        handler (val, oldVal) {
+        handler (val) {
           if (val != null) {
             ServiceManagementClient.serviceInstancesApi.getServiceInstanceDetails(this.serviceInstance.id).then(response => {
               this.serviceInstanceDetails = response.data
@@ -334,12 +348,12 @@ export default {
 
               response.data.serviceOptions.forEach(serviceOption => {
                 if (serviceOption.valueType === "AAS_SM_TEMPLATE") {
-                  ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(serviceOption.defaultValue, serviceOption.currentValue)
+                  ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(encodeAasId(serviceOption.defaultValue), serviceOption.currentValue)
                       .then(res => {
-                        let response = res.data;
-                    let aasGuiBaseUrl = this.envStore.basyxAasGuiUrl
-                    let smEndpoint = response[0].smEndpoint
-                    let aasGuiUrl = `${aasGuiBaseUrl}/?aas=${smEndpoint.replace('aas/submodels', 'aas&path=submodels')}`
+                        const response = res.data;
+                    const aasGuiBaseUrl = this.envStore.basyxAasGuiUrl
+                    const smEndpoint = response[0].smEndpoint
+                    const aasGuiUrl = `${aasGuiBaseUrl}/?aas=${smEndpoint.replace('aas/submodels', 'aas&path=submodels')}`
                     console.log(response)
                     this.aasGuiUrls[serviceOption.relation + '|' + serviceOption.key] = {
                       name: response[0].name,

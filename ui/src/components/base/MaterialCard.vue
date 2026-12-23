@@ -9,7 +9,7 @@
       <v-avatar
         v-if="avatar"
         size="128"
-        class="mx-auto v-card--material__avatar elevation-6"
+        class="mx-auto v-card--material__avatar elevation-5"
       >
         <v-img :src="avatar" />
       </v-avatar>
@@ -22,7 +22,7 @@
         :color="color ? color : store.themeColorMain"
         :max-height="icon ? 90 : undefined"
         :width="icon ? 'auto' : '100%'"
-        elevation="6"
+        elevation="5"
         class="text-start v-card--material__heading mb-n6"
         theme="dark"
         style="top: -30px"
@@ -39,7 +39,7 @@
 
         <div
           v-else-if="title && !icon"
-          class="text-h4 font-weight-light"
+          class="text-headline-large font-weight-light"
           v-text="title"
         />
 
@@ -52,7 +52,7 @@
 
         <div
           v-if="text"
-          class="text-h5 font-weight-thin"
+          class="text-headline-medium font-weight-thin"
           v-text="text"
         />
       </v-sheet>
@@ -159,7 +159,7 @@ export default {
     transition: .3s ease
     z-index: 1
 
-.v-application .text-h3
+.v-application .text-display-small
   font-size: 3rem!important
   line-height: 3.125rem
   letter-spacing: normal!important

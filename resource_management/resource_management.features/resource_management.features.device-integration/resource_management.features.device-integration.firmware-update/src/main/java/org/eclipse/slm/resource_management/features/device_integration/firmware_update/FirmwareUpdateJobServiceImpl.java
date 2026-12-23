@@ -29,6 +29,8 @@ import reactor.core.publisher.Mono;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import org.eclipse.slm.common.access.UserContext;
+
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -84,7 +86,9 @@ public class FirmwareUpdateJobServiceImpl implements FirmwareUpdateJobService, F
             throw new FirmwareUpdateAlreadyInProgressException(resourceId);
         }
         // Check if resource exists
-        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, accessToken);
+        // System access on purpose: the REST controller checks the user's access to the resource, other callers are
+        // system flows (e.g. rollouts with a service token). The token is passed on for calls to other services.
+        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, new UserContext(java.util.Set.of(), true, accessToken));
         // Get driver to check if it is available
         var driverId = resource.getDriverId();
         var driverInfo = this.driverRegistryClient.getRegisteredDriver(driverId);

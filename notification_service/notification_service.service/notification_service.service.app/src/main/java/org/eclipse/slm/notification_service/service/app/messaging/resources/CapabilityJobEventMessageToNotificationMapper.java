@@ -1,6 +1,6 @@
 package org.eclipse.slm.notification_service.service.app.messaging.resources;
 
-import org.eclipse.slm.resource_management.features.capabilities.jobs.messaging.CapabilityJobEventMessage;
+import org.eclipse.slm.resource_management.features.device_capabilities.jobs.messaging.CapabilityJobEventMessage;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.factory.Mappers;

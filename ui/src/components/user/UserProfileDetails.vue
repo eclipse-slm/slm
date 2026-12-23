@@ -1,14 +1,17 @@
 <template>
   <base-material-card color="secondary">
     <template #heading>
-      <div class="text-h3 font-weight-light">
+      <div class="text-display-small font-weight-light">
         User Profile
       </div>
     </template>
 
     <v-container>
       <v-row>
-        <v-col cols="12" md="4">
+        <v-col
+          cols="12"
+          md="4"
+        >
           <v-text-field
             label="User ID"
             :readonly="true"
@@ -16,7 +19,10 @@
           />
         </v-col>
 
-        <v-col cols="12" md="4">
+        <v-col
+          cols="12"
+          md="4"
+        >
           <v-text-field
             class="purple-input"
             label="User Name"
@@ -25,7 +31,10 @@
           />
         </v-col>
 
-        <v-col cols="12" md="4">
+        <v-col
+          cols="12"
+          md="4"
+        >
           <v-text-field
             label="Email Address"
             class="purple-input"
@@ -34,7 +43,10 @@
           />
         </v-col>
 
-        <v-col cols="12" md="6">
+        <v-col
+          cols="12"
+          md="6"
+        >
           <v-text-field
             label="First Name"
             class="purple-input"
@@ -43,7 +55,10 @@
           />
         </v-col>
 
-        <v-col cols="12" md="6">
+        <v-col
+          cols="12"
+          md="6"
+        >
           <v-text-field
             label="Last Name"
             class="purple-input"
@@ -52,7 +67,10 @@
           />
         </v-col>
 
-        <v-col cols="12" class="text-right" />
+        <v-col
+          cols="12"
+          class="text-right"
+        />
       </v-row>
     </v-container>
   </base-material-card>

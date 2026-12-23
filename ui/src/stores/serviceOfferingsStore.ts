@@ -1,21 +1,32 @@
 import ApiState from '@/api/apiState.js'
-import {UUID} from "vue-uuid";
+type UUID = string;
 import {defineStore} from "pinia";
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
+import type {
+    DeploymentVariableType,
+    ServiceOfferingCategory,
+    ServiceOfferingDTOApi,
+    ServiceVendor,
+    SystemVariable,
+} from "@/api/service-management/client";
 
+interface DeploymentTypeEntry {
+    value: string,
+    prettyName: string,
+}
 
 interface ServiceOfferingsStoreState{
     apiState: number
 
-    serviceVendors: any[],
+    serviceVendors: ServiceVendor[],
 
-    serviceOfferings: any[],
-    serviceOfferingCategories: any[],
-    serviceOfferingDeploymentTypes: any[],
+    serviceOfferings: ServiceOfferingDTOApi[],
+    serviceOfferingCategories: ServiceOfferingCategory[],
+    serviceOfferingDeploymentTypes: DeploymentTypeEntry[],
 
-    serviceManagementSystemVariables: any[],
-    serviceManagementDeploymentVariables: any[],
+    serviceManagementSystemVariables: SystemVariable[],
+    serviceManagementDeploymentVariables: DeploymentVariableType[],
 }
 
 export const useServiceOfferingsStore = defineStore('serviceOfferingStore', {
@@ -176,7 +187,7 @@ export const useServiceOfferingsStore = defineStore('serviceOfferingStore', {
         },
 
         async getServiceVendors () {
-            return await ServiceManagementClient.serviceVendorsApi.getServiceVendors()
+            return await ServiceManagementClient.serviceVendorsApi.getServiceVendors(true)
                 .then(
                     response => {
                         this.serviceVendors = response.data

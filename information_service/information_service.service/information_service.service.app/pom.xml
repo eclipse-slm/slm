@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>information_service.service.app</artifactId>
+
+    <name>Eclipse SLM - information_service.service.app</name>
     <version>${revision}</version>
     <packaging>jar</packaging>
 
@@ -20,34 +22,54 @@
     </properties>
 
     <dependencies>
+        <!-- Consul service discovery and configuration (spring.cloud.consul in application.yml) -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-consul-discovery</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-consul-config</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.openapi-spec-test-support</artifactId>
+            <version>${slm.common.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- Spring !-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-amqp</artifactId>
+            <artifactId>spring-boot-starter-rabbitmq</artifactId>
         </dependency>
         <!-- AAS !-->
         <dependency>
             <groupId>org.eclipse.digitaltwin.aas4j</groupId>
             <artifactId>aas4j-model</artifactId>
-            <version>${aas.aas4j.version}</version>
         </dependency>
         <!-- Shared Modules !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.parent.service</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.messaging</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.aas.clients</artifactId>
-            <version>${project.version}</version>
-            <scope>compile</scope>
+            <artifactId>aas.clients.shell-repository</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.clients.submodel-registry</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.clients.submodel-repository</artifactId>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>

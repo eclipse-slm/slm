@@ -1,24 +1,33 @@
----
-permalink: /docs/usage/resource-management/clusters
----
-
 # Clusters
+
+::: warning Requires a cluster capability
+None of the [default capabilities](./capabilities#default-capabilities) defines cluster member types, and the
+**Clusters** entry is currently hidden in the navigation of the UI. The cluster features described here require a cluster
+capability such as [slm-dc-k8s](https://github.com/eclipse-slm/slm-dc-k8s) to be added first, see
+[Add a capability via API](./capabilities#add-a-capability-via-api).
+:::
+
 The Service Lifecycle Management enables the [installation of new clusters](#install-new-clusters) and the integration of [existing clusters (managed clusters)](#add-managed-clusters). To deploy a service offering into a cluster, the corresponding deployment capability must have the deployment type of the service offering defined in the property `supportedDeploymentTypes`(see section [Deployment Capabilites](/docs/usage/resource-management/capabilities#deployment-capabilities) for details).
+
+::: tip Status of the official cluster playbooks
+The playbooks of the cluster capabilities (`slm-dc-k3s`, `slm-dc-docker-swarm`, `slm-dc-k8s`) are migrated to the contract of the [Ansible Service](/docs/development/playbook-migration#migration-status-of-the-official-playbooks) and run in the images `ansible-ee-k3s`, `ansible-ee-docker-swarm` and `ansible-ee-k8s`. They are not part of the default import (`init/capabilities.json`), see [How clusters are executed](#how-clusters-are-executed). Examples below show the structure of a capability definition.
+:::
 
 ## Install new clusters
 A corresponding cluster deployment capability must be available to allow the installation of a new cluster. That deployment capability must have an `INSTALL` action and a definition for `clusterMemberTypes`.
 <br><br>
 Example from the [official K8S deployment capability](https://github.com/eclipse-slm/slm-dc-k8s):
-```yaml
+```json
 {
     ...
     "actions": {
         ...
         "INSTALL": {
-        "capabilityActionClass": "AwxCapabilityAction",
-        "capabilityActionType": "INSTALL",
-        "awxRepo": "https://github.com/eclipse-slm/slm-dc-k8s",
-        "awxBranch": "main",
+        "actionClass": "AnsibleAction",
+        "actionType": "INSTALL",
+        "repo": "https://github.com/eclipse-slm/slm-dc-k8s",
+        "ref": "1.2.1",
+        "image": "ghcr.io/eclipse-slm/ansible-ee-k8s:1.1.0",
         "playbook": "install.yml",
         ...
     },
@@ -61,7 +70,7 @@ Example:
   ![cluster-create-new-3](/img/figures/use/cluster-create-new-3.png)
 
 * Configure cluster
-  * Select `Create Methode` `Use existing resources`.
+  * Select `Create Method` `Use existing resources`.
   * Select `Cluster Type` `Kubernetes`.
   *  Assign the hosts to the member types.
   * Press `CREATE`, and the automation to set up your Kubernetes cluster will be triggered. It will take a few minutes.
@@ -72,19 +81,20 @@ Example:
   ![cluster-create-new-5](/img/figures/use/cluster-create-new-5.png)
 
 ## Add managed clusters
-Already existing clusters be added as managed clusters. To allow the addition of a managed cluster, a corresponding cluster deployment capability must be available. That deployment capability must have an `INSTALL` action with the property `skipable: true`. Configuration parameters in the action, can be used to query information required for accessing the cluster.
+Already existing clusters can be added as managed clusters. To allow the addition of a managed cluster, a corresponding cluster deployment capability must be available. That deployment capability must have an `INSTALL` action with the property `skipable: true`. Configuration parameters in the action, can be used to query information required for accessing the cluster.
 <br><br>
 Example from the [official K8S deployment capability](https://github.com/eclipse-slm/slm-dc-k8s):
-```yaml
+```json
 {
     ...
     "actions": {
         ...
         "INSTALL": {
-            "capabilityActionClass": "AwxCapabilityAction",
-            "capabilityActionType": "INSTALL",
-            "awxRepo": "https://github.com/eclipse-slm/slm-dc-k8s",
-            "awxBranch": "main",
+            "actionClass": "AnsibleAction",
+            "actionType": "INSTALL",
+            "repo": "https://github.com/eclipse-slm/slm-dc-k8s",
+            "ref": "1.2.1",
+            "image": "ghcr.io/eclipse-slm/ansible-ee-k8s:1.1.0",
             "playbook": "install.yml",
             "skipable": true,
             "configParameters": [
@@ -135,3 +145,20 @@ Example:
 
 * Your Kubernetes cluster will be shown in the `Resources` overview.
   ![cluster-add-existing-5](/img/figures/use/cluster-add-existing-5.png)
+
+
+## How clusters are executed
+Cluster actions (create, scale, delete) run as jobs of the [Ansible Service](/docs/operations/ansible-service) with several target hosts:
+* The inventory contains the members of the cluster. Each host is in the groups of its connection type (`ssh`, ...) and of its member type (`k8s_master`, `k3s_agent`, ...).
+* All members are equal targets of the job; the job is linked to every member resource. In scale up / scale down jobs the resource that is added or removed is additionally in the group `scale_target`, the existing members are only in their member type groups. `slm.resource_ids` lists all member resources.
+* A cluster can only be scaled in status `READY`; a scale request for a cluster in any other status (for example `INSTALL` after a failed or timed out install) is rejected with 409.
+* Deleting a cluster while it is being created or scaled first cancels that job and waits until it has ended (up to `resource-management.clusters.cancel-wait-seconds`, default 60). Then the cluster is uninstalled; after a canceled scale up, the resource that was being added is uninstalled too. Only the user who started the running job, or an admin, can cancel it. For anyone else, and if the job has not ended in time, the delete is rejected with 409 (the job is canceled anyway, so a later delete works).
+* A resource cannot be deleted while it is a member of a cluster (409): scale it out of the cluster or delete the cluster first.
+* Cluster notifications (created, scaled, deleted, failed) carry `clusterId`, `clusterName` and `clusterType` as payload. When a delete cancels a running job, that job's end is not reported as a failure.
+* A FAILED cluster whose uninstall cannot run, e.g. because its members are unreachable, can be removed with *Remove without uninstalling* in the delete dialog (`DELETE /resources/clusters/{id}?force=true`): SLM removes the cluster, its secrets and its Vault policy without the uninstall job. What the cluster installed on reachable members stays there.
+* If the job of a create or delete fails, is canceled or times out (or no result arrives within its timeout), the cluster gets the status `FAILED` and the user is notified; a `FAILED` cluster can only be deleted (deleting it removes what the install left behind). A failed scale keeps the cluster as it was. Clusters still in `INSTALL` or `UNINSTALL` when the Resource Management restarts are set to `FAILED`, as the results of their jobs are lost.
+* The playbook returns the kubeconfig of a new Kubernetes cluster as secret output `kube_conf` via `slm_secret_outputs`. The Ansible Service writes it to Vault `resources/<clusterId>`; it never appears in the job data, events or logs. For Kubernetes deployments on a cluster the kubeconfig is passed as secret reference `kubernetes_cluster` (Vault `resources/<clusterId>`, key `kubeconfig` or `kube_conf`, optionally `namespace`), which the playbook reads as `slm_secrets.refs.kubernetes_cluster`.
+* Remember that `hosts: all` contains `localhost`, see [Playbook authors](/docs/development/playbook-migration#hosts-all-includes-localhost).
+
+## Access to the kubeconfig of a cluster
+The owner group of a cluster (by default the personal group `/users/<userId>` of the user who creates it) can read and write the secrets of the cluster in Vault `resources/<clusterId>`, like the secrets of resources. That is how the install job stores the kubeconfig with the token of the user, and how members of the owner group use it later (for example to deploy services to the cluster). The owner group needs a Vault group: personal groups get one when the user is created through SLM; creating a cluster for a group without one is rejected (422).

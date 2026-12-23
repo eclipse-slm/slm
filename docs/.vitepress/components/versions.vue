@@ -1,15 +1,17 @@
 <template>
-  <VPNavBarMenuGroup @change="onChange" @click="updateSelected" :item=item v-if="options.length > 0">
-  </VPNavBarMenuGroup>
+  <VPNavMenuGroup @change="onChange" @click="updateSelected" :item=item v-if="options.length > 0">
+  </VPNavMenuGroup>
 </template>
 
 
 <script setup>
-import VPNavBarMenuGroup from 'vitepress/dist/client/theme-default/components/VPNavBarMenuGroup.vue';
+import VPNavMenuGroup from 'vitepress/dist/client/theme-default/components/VPNavMenuGroup.vue';
 import { onMounted, ref } from 'vue';
 
+const basePath = "/slm"
 const versionPathSegment = 'version'
-const selected = ref(extractVersionFromPath(window.location.pathname));
+// window is not available during SSR – the real value is set in onMounted
+const selected = ref('latest');
 const options = ref([]);
 const item = ref({
   text: selected,
@@ -68,11 +70,11 @@ async function loadVersions() {
   const mappedOptions = (versionData?.tree ?? []).map((entry) => ({
     value: entry.path,
     text: entry.path,
-    link: `/${versionPathSegment}/${entry.path}/`
+    link: `${window.location.origin}${basePath}/${versionPathSegment}/${entry.path}/`
   }));
 
   mappedOptions.sort((left, right) => compareVersionStrings(left.text, right.text));
-  mappedOptions.unshift({ value: 'latest', text: 'latest', link: "/" });
+  mappedOptions.unshift({ value: 'latest', text: 'latest', link: `${window.location.origin}${basePath}/` });
   options.value = mappedOptions;
 }
 
@@ -95,6 +97,7 @@ function updateSelected() {
 }
 
 onMounted(async () => {
+  selected.value = extractVersionFromPath(window.location.pathname);
   await loadVersions();
   updateSelected()
 });

@@ -1,6 +1,0 @@
-minio:
-  scheme: http
-  host: localhost
-  port: 9090
-  access-key: admin
-  secret-key: password

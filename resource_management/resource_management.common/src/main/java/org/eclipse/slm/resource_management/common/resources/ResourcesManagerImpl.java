@@ -4,9 +4,10 @@ import org.eclipse.digitaltwin.aas4j.v3.model.DataTypeDefXsd;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultLangStringTextType;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultMultiLanguageProperty;
 import org.eclipse.digitaltwin.aas4j.v3.model.impl.DefaultProperty;
-import org.eclipse.slm.common.aas.model.shellrepository.exceptions.ShellNotFoundException;
-import org.eclipse.slm.resource_management.common.adapters.ResourcesConsulClient;
-import org.eclipse.slm.resource_management.common.adapters.ResourcesConsulClientFactory;
+import org.eclipse.slm.resource_management.common.aas.ShellNotFoundException;
+import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
+import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.adapters.ResourcesVaultClient;
 import org.eclipse.slm.resource_management.common.aas.ResourcesAasHandler;
 import org.eclipse.slm.resource_management.common.aas.submodels.digitalnameplate.DigitalNameplateV3;
@@ -19,17 +20,20 @@ import org.eclipse.slm.resource_management.common.remote_access.RemoteAccessMana
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Component
 public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedListener {
     private final static Logger LOG = LoggerFactory.getLogger(ResourcesManagerImpl.class);
 
-    private final ResourcesConsulClientFactory resourcesConsulClientFactory;
-    private final ResourcesConsulClient resourcesConsulAdminClient;
+    private final ResourceJpaRepository resourceJpaRepository;
+    private final AccessControlService accessControlService;
     private final ResourcesVaultClient resourcesVaultClient;
 
     private final Optional<ICapabilitiesManager> capabilitiesService;
@@ -46,7 +50,8 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
 
     @Autowired
     public ResourcesManagerImpl(
-            ResourcesConsulClientFactory resourcesConsulClientFactory,
+            ResourceJpaRepository resourceJpaRepository,
+            AccessControlService accessControlService,
             ResourcesVaultClient resourcesVaultClient,
             Optional<ICapabilitiesManager> capabilitiesService,
             LocationJpaRepository locationJpaRepository,
@@ -54,8 +59,8 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
             ResourceEventMessageSender resourceEventMessageSender,
             RemoteAccessManager remoteAccessManager
     ) {
-        this.resourcesConsulClientFactory = resourcesConsulClientFactory;
-        this.resourcesConsulAdminClient = resourcesConsulClientFactory.createAdminClient();
+        this.resourceJpaRepository = resourceJpaRepository;
+        this.accessControlService = accessControlService;
         this.resourcesVaultClient = resourcesVaultClient;
         this.capabilitiesService = capabilitiesService;
         this.locationJpaRepository = locationJpaRepository;
@@ -66,17 +71,20 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
         this.remoteAccessManager.registerResourceUpdatedListener(this);
     }
 
-    public List<BasicResource> getResources(String jwtAccessToken) throws ResourceNotFoundException, ResourceRuntimeException {
+    public List<BasicResource> getResources(UserContext userContext) throws ResourceNotFoundException, ResourceRuntimeException {
         try {
-            var resourcesConsulClient = this.resourcesConsulClientFactory.create(jwtAccessToken);
-            List<BasicResource> resources = resourcesConsulClient.getResources();
+            var accessibleIds = accessControlService.getAccessibleObjectIds(
+                    userContext, AccessControlObjectType.RESOURCE);
+            List<BasicResource> resources = accessibleIds
+                    .map(resourceJpaRepository::findByIdIn)
+                    .orElseGet(resourceJpaRepository::findAll);
 
             for (var resource : resources) {
-                this.addDetailsToResource(resource, jwtAccessToken);
+                this.addDetailsToResource(resource, userContext);
             }
 
             // remove resource if cluster // ToDo: clusters - include a more specific property to differentiate between cluster/non-clusters
-            resources.removeIf(r -> r.getIp().contains("-cluster"));
+            resources.removeIf(r -> r.getIp() != null && r.getIp().contains("-cluster"));
 
             return resources;
         } catch (Exception e) {
@@ -86,36 +94,26 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
     }
 
     @Override
-    public Optional<BasicResource> getResourceById(UUID resourceId, String jwtAccessToken) throws ResourceRuntimeException {
+    public Optional<BasicResource> getResourceById(UUID resourceId, UserContext userContext) throws ResourceRuntimeException {
         try {
-            return Optional.of(this.getResourceByIdOrThrow(resourceId, jwtAccessToken));
+            return Optional.of(this.getResourceByIdOrThrow(resourceId, userContext));
         } catch (ResourceNotFoundException e) {
             return Optional.empty();
         }
     }
 
 
-    public BasicResource getResourceByIdOrThrow(UUID resourceId, String jwtAccessToken) throws ResourceRuntimeException, ResourceNotFoundException {
-        try {
-            var resourcesConsulClient = this.resourcesConsulClientFactory.create(jwtAccessToken);
-            Optional<BasicResource> optionalResource = resourcesConsulClient.getResourceById(resourceId);
-
-            if (optionalResource.isEmpty()) {
-                throw new ResourceNotFoundException(resourceId);
-            }
-
-            var resource = this.addDetailsToResource(optionalResource.get(), jwtAccessToken);
-
-            return resource;
-        } catch (ResourceNotFoundException e) {
-            throw e;
+    public BasicResource getResourceByIdOrThrow(UUID resourceId, UserContext userContext) throws ResourceRuntimeException, ResourceNotFoundException {
+        if (!accessControlService.hasAccess(
+                AccessControlObjectType.RESOURCE, resourceId, userContext)) {
+            throw new ResourceNotFoundException(resourceId);
         }
-        catch (Exception e) {
-            throw new ResourceRuntimeException("Failed to get resource by id: " + resourceId + " - " + e.getMessage(), e);
-        }
+        var resource = resourceJpaRepository.findById(resourceId)
+                .orElseThrow(() -> new ResourceNotFoundException(resourceId));
+        return this.addDetailsToResource(resource, userContext);
     }
 
-    private BasicResource addDetailsToResource(BasicResource resource, String jwtAccessToken) {
+    private BasicResource addDetailsToResource(BasicResource resource, UserContext userContext) {
         if (this.capabilitiesService.isPresent()) {
             var capabilityServicesIds = this.capabilitiesService.get().getCapabilityServiceIdsOfResource(resource.getId());
             resource.setCapabilityServiceIds(capabilityServicesIds);
@@ -124,7 +122,15 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
             resource.setClusterMember(isClusterMember);
         }
 
-        var remoteAccessServicesIds = this.remoteAccessManager.getRemoteAccessIdsOfResource(resource.getId(), jwtAccessToken);
+        // Only the remote accesses the user may see (each has its own policy, e.g. with another owner group)
+        var remoteAccessServicesIds = this.remoteAccessManager.getRemoteAccessIdsOfResource(resource.getId());
+        var accessibleRemoteAccessIds = this.accessControlService.getAccessibleObjectIds(
+                userContext, AccessControlObjectType.REMOTE_ACCESS);
+        if (accessibleRemoteAccessIds.isPresent()) {
+            remoteAccessServicesIds = remoteAccessServicesIds.stream()
+                    .filter(accessibleRemoteAccessIds.get()::contains)
+                    .collect(Collectors.toList());
+        }
         resource.setRemoteAccessIds(remoteAccessServicesIds);
 
         return resource;
@@ -140,33 +146,48 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
             DigitalNameplateV3 digitalNameplateV3,
             String fullPathOwnerGroupId
     ) throws ResourceNotFoundException, ResourceRuntimeException, ResourceDefinitionException {
-        try {
-            if (resourceHostname == null || resourceHostname.isEmpty()) {
-                throw new ResourceDefinitionException("Resource hostname cannot be null or empty");
-            }
-            if (resourceIp == null || resourceIp.isEmpty()) {
-                throw new ResourceDefinitionException("Resource IP cannot be null or empty");
-            }
+        // Validated before anything is stored: an invalid definition is a client error (400) and must not leave a
+        // partially created resource behind
+        if (resourceHostname == null || resourceHostname.isBlank()) {
+            throw new ResourceDefinitionException("Resource hostname cannot be null or empty");
+        }
+        if (resourceIp == null || resourceIp.isBlank()) {
+            throw new ResourceDefinitionException("Resource IP cannot be null or empty");
+        }
+        if (digitalNameplateV3 == null) {
+            throw new ResourceDefinitionException("Digital nameplate (digitalNameplateV3) of resource cannot be null");
+        }
+        if (fullPathOwnerGroupId == null || fullPathOwnerGroupId.isBlank()) {
+            throw new ResourceDefinitionException("Owner group (fullPathOwnerGroupId) of resource cannot be null or empty");
+        }
+        // Creating is not updating: the owner group of an existing resource must not be extended by another caller
+        if (this.resourceJpaRepository.existsById(resourceId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Resource [id='" + resourceId + "'] already exists");
+        }
 
+        try {
             if (driverId == null) {
                 driverId = "N/A";
             }
 
             var resource = new BasicResource(resourceId, resourceHostname, resourceIp);
-            if (digitalNameplateV3 != null) {
-                assetId = digitalNameplateV3.getUriOfTheProduct();
-            }
+            assetId = digitalNameplateV3.getUriOfTheProduct();
             resource.setAssetId(assetId);
             resource.setFirmwareVersion(firmwareVersion);
             resource.setDriverId(driverId);
-            resource = this.resourcesConsulAdminClient.addResource(resource, fullPathOwnerGroupId);
+            resource = this.resourceJpaRepository.save(resource);
+            this.accessControlService.createSingleObjectPolicy(
+                    "resource_" + resource.getId(),
+                    fullPathOwnerGroupId,
+                    AccessControlObjectType.RESOURCE,
+                    resource.getId());
 
             this.resourcesVaultClient.initResourceKV(resourceId, fullPathOwnerGroupId);
             this.resourcesVaultClient.createIntermediateCertificateAuthority(resource.getId(), resource.getIp(), resource.getHostname());
 
             this.resourcesAasHandler.createResourceAasAndSubmodels(resource, digitalNameplateV3);
 
-            this.resourceEventMessageSender.sendMessage(resource, ResourceEventType.CREATED);
+            this.resourceEventMessageSender.sendMessage(resource, ResourceEventType.CREATED, Set.of(fullPathOwnerGroupId));
 
             return resource;
         }
@@ -176,32 +197,43 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
         }
     }
 
-    public void deleteResource(UUID resourceId, String jwtAccessToken) throws ResourceNotFoundException, ResourceRuntimeException {
+    public void deleteResource(UUID resourceId, UserContext userContext) throws ResourceNotFoundException, ResourceRuntimeException {
         try {
-            var resource = this.getResourceByIdOrThrow(resourceId, jwtAccessToken);
-
-            for (var remoteAccessServiceId : resource.getRemoteAccessIds()) {
-                this.remoteAccessManager.deleteRemoteAccessById(resourceId, remoteAccessServiceId, jwtAccessToken, false);
+            var resource = this.getResourceByIdOrThrow(resourceId, userContext);
+            // deleting a cluster member would leave the cluster with a member that no longer exists
+            if (resource.getClusterMember()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Resource [id='" + resourceId
+                        + "'] is a member of a cluster: remove it from the cluster or delete the cluster first");
             }
 
-            this.resourcesConsulAdminClient.deleteResource(resource);
+            for (var remoteAccessServiceId : resource.getRemoteAccessIds()) {
+                this.remoteAccessManager.deleteRemoteAccessById(resourceId, remoteAccessServiceId, userContext.getAccessToken(), false);
+            }
+
+            var ownerGroups = accessControlService.getSubjectsForObject(AccessControlObjectType.RESOURCE, resourceId);
+            this.resourceJpaRepository.deleteById(resourceId);
+            this.accessControlService.removeObjectFromAllPolicies(
+                    AccessControlObjectType.RESOURCE, resourceId);
             this.resourcesVaultClient.removeSecretsForResource(resource.getId());
             this.resourcesVaultClient.removeIntermediateCertificateAuthority(resource.getId());
 
-            this.resourceEventMessageSender.sendMessage(resource, ResourceEventType.DELETED);
+            this.resourceEventMessageSender.sendMessage(resource, ResourceEventType.DELETED, ownerGroups);
             this.applicationEventPublisher.publishEvent(new ResourceEvent(this, resourceId, ResourceEvent.Operation.DELETE));
         } catch (ShellNotFoundException ignored) {
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             throw new ResourceRuntimeException("Failed to delete resource: " + e.getMessage(), e);
         }
     }
 
     @Override
-    public void setLocationOfResource(UUID resourceId, UUID locationId, String jwtAccessToken)  {
-        this.getResourceByIdOrThrow(resourceId, jwtAccessToken); // check if resource exists and use has access - exception will be thrown if not
-        var optionalLocation = locationJpaRepository.findById(locationId);
-
-        this.resourcesConsulAdminClient.setResourceLocation(resourceId, optionalLocation.get());
+    public void setLocationOfResource(UUID resourceId, UUID locationId, UserContext userContext)  {
+        this.getResourceByIdOrThrow(resourceId, userContext); // check if resource exists and use has access - exception will be thrown if not
+        var location = locationJpaRepository.findById(locationId).orElseThrow();
+        var resource = resourceJpaRepository.findById(resourceId).orElseThrow();
+        resource.setLocationId(location.getId());
+        resourceJpaRepository.save(resource);
     }
 
     @Override
@@ -219,24 +251,19 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
 
     @Override
     public void setFirmwareVersionOfResource(UUID resourceId, String firmwareVersion) {
-        try {
-            this.resourcesConsulAdminClient.getResourceById(resourceId).ifPresentOrElse(
-                (resource) -> {
-                    resource.setFirmwareVersion(firmwareVersion);
-                        this.resourcesConsulAdminClient.updateResource(resource);
-                },
-                () -> {
-                    LOG.error("Resource with id: " + resourceId + " not found. Cannot set firmware version.");
-                });
-        } catch (ResourceRuntimeException e) {
-            LOG.error("Failed to set firmware version for resource with id: {}", resourceId, e);
-        }
+        resourceJpaRepository.findById(resourceId).ifPresentOrElse(
+            (resource) -> {
+                resource.setFirmwareVersion(firmwareVersion);
+                resourceJpaRepository.save(resource);
+            },
+            () -> LOG.error("Resource with id: " + resourceId
+                    + " not found. Cannot set firmware version."));
     }
 
     @Override
-    public void updateResource(UUID resourceId, ResourceUpdateRequest updateResourceRequest, String jwtAccessToken)
+    public void updateResource(UUID resourceId, ResourceUpdateRequest updateResourceRequest, UserContext userContext)
             throws ResourceNotFoundException, ResourceRuntimeException {
-        var resource = this.getResourceByIdOrThrow(resourceId, jwtAccessToken); // check if resource exists and use has access - exception will be thrown if not
+        var resource = this.getResourceByIdOrThrow(resourceId, userContext); // check if resource exists and use has access - exception will be thrown if not
 
         // TODO: Improve update of AAS Nameplate Submodel information - currently each property is updated separately and this class needs to know about the
         //  structure of the Nameplate Submodel. Maybe implement a method in the ResourcesAasHandler that takes care of updating the Nameplate Submodel based
@@ -282,27 +309,33 @@ public class ResourcesManagerImpl implements ResourcesManager, ResourceUpdatedLi
                     updatedSubmodelElement);
         }
 
-        var consulUpdateRequired = false;
+        var updateRequired = false;
         if (updateResourceRequest.getHostname() != null) {
             resource.setHostname(updateResourceRequest.getHostname());
-            consulUpdateRequired = true;
+            updateRequired = true;
         }
         if (updateResourceRequest.getIp() != null) {
             resource.setIp(updateResourceRequest.getIp());
-            consulUpdateRequired = true;
+            updateRequired = true;
         }
-        if (consulUpdateRequired) {
-            this.resourcesConsulAdminClient.updateResource(resource);
+        if (updateRequired) {
+            this.resourceJpaRepository.save(resource);
         }
 
-        this.onResourceUpdated(resourceId, jwtAccessToken);
+        this.onResourceUpdated(resourceId, userContext);
     }
 
     //region ResourceUpdatedListener
     @Override
-    public void onResourceUpdated(UUID resourceId, String jwtAccessToken) {
-        var resource = this.getResourceByIdOrThrow(resourceId, jwtAccessToken);
-        this.resourceEventMessageSender.sendMessage(resource, ResourceEventType.UPDATED);
+    public void onResourceUpdated(UUID resourceId, UserContext userContext) {
+        var resource = this.getResourceByIdOrThrow(resourceId, userContext);
+        var ownerGroups = accessControlService.getSubjectsForObject(AccessControlObjectType.RESOURCE, resourceId);
+        this.resourceEventMessageSender.sendMessage(resource, ResourceEventType.UPDATED, ownerGroups);
     }
     //endregion ResourceUpdatedListener
+
+    @Override
+    public Set<String> getOwnerGroupsOfResource(UUID resourceId) {
+        return accessControlService.getSubjectsForObject(AccessControlObjectType.RESOURCE, resourceId);
+    }
 }

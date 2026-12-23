@@ -2,9 +2,7 @@
   <div>
     <v-row
       v-if="apiState === ApiState.INIT || apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
-      align="center"
-      justify="center"
-      class="text-center"
+      class="text-center align-center justify-center"
     >
       <progress-circular />
     </v-row>
@@ -16,8 +14,7 @@
     <div v-if="apiState === ApiState.LOADED">
       <v-row
         v-if="editMode == true && !newServiceOffering"
-        align="center"
-        justify="center"
+        class="align-center justify-center"
       >
         <progress-circular />
       </v-row>
@@ -34,15 +31,15 @@
         >
           <service-offering-wizard-manual-step1-common
             v-if="creationType === 'manual'"
+            v-model:new-service-offering="newServiceOffering"
             :edit-mode="editMode"
-            :new-service-offering="newServiceOffering"
             @step-canceled="onStepCanceled"
             @step-completed="onStepCompleted"
           />
         </template>
 
         <template
-          v-if="creationType === 'git'"
+          v-else-if="creationType === 'git'"
           #item.1
         >
           <service-offering-wizard-git-step1-common
@@ -114,7 +111,7 @@ export default {
           serviceVendorId: this.serviceVendorId,
           description: 'My new service description',
           shortDescription: 'My new service short description',
-          coverImage: 'none',
+          coverImage: null,
           serviceCategoryId: null,
         },
       }
@@ -149,7 +146,7 @@ export default {
       onStepCompleted (stepNumber) {
         switch (stepNumber) {
           case 1:
-            if (this.newServiceOffering.coverImage.includes('image/')) {
+            if (this.newServiceOffering.coverImage?.includes('image/')) {
               this.newServiceOffering.coverImage =
                   this.newServiceOffering.coverImage.slice(this.newServiceOffering.coverImage.indexOf(',') + 1, this.newServiceOffering.coverImage.length)
             }

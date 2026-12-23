@@ -56,6 +56,7 @@ export default {
       type: String
     }
   },
+  emits: ['canceled', 'selected'],
   methods: {
     onAddServiceOfferingClicked (creationType) {
       this.$emit('selected')

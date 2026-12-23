@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>notification_service</artifactId>
+
+    <name>Eclipse SLM - notification_service</name>
     <version>${revision}</version>
     <packaging>pom</packaging>
 
@@ -21,5 +23,19 @@
         <module>notification_service.communication</module>
         <module>notification_service.messaging</module>
     </modules>
+
+    <build>
+        <plugins>
+            <!-- Sign artifacts and publish to Sonatype OSSRH !-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-gpg-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.sonatype.central</groupId>
+                <artifactId>central-publishing-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>

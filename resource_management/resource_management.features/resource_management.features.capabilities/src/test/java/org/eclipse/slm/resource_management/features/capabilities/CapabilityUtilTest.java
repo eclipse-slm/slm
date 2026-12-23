@@ -15,7 +15,7 @@ public class CapabilityUtilTest {
 
     @BeforeAll
     public static void beforeAll() {
-        capability = CapabilityUtilTestConfig.getSingleHostCapability();
+        capability = CapabilityUtilTestConfig.getDeviceCapability();
         configParams = CapabilityUtilTestConfig.configParameter;
     }
 

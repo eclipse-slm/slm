@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>resource_management.common</artifactId>
+
+    <name>Eclipse SLM - resource_management.common</name>
     <version>${revision}</version>
     <packaging>jar</packaging>
 
@@ -15,6 +17,12 @@
     </parent>
 
     <dependencies>
+        <!-- REST client helpers, declared here as they used to come in transitively through the Consul client !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.restclient</artifactId>
+            <version>${slm.common.version}</version>
+        </dependency>
         <!-- REST API !-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -31,7 +39,13 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.restserver</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
+            <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.access</artifactId>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- Persistence !-->
@@ -52,54 +66,92 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.messaging</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
-        <!-- Consul !-->
+        <!-- Git import of definition files (capabilities, profilers) !-->
         <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.client</artifactId>
-            <version>${project.version}</version>
-            <scope>compile</scope>
+            <groupId>org.eclipse.jgit</groupId>
+            <artifactId>org.eclipse.jgit</artifactId>
+            <version>${jgit.version}</version>
         </dependency>
         <!-- AAS !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.aas.clients</artifactId>
-            <version>${project.version}</version>
-            <scope>compile</scope>
+            <artifactId>aas.clients.shell-registry</artifactId>
         </dependency>
-        <!-- AWX !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.awx.client</artifactId>
-            <version>${project.version}</version>
-            <scope>compile</scope>
+            <artifactId>aas.clients.shell-repository</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.clients.submodel-registry</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.clients.submodel-repository</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.clients.concept-description-repository</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.server.spring</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.server.remote</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.model</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>aas.server.mqtt</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.provided-services</artifactId>
+            <version>${slm.common.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.digitaltwin.aas4j</groupId>
+            <artifactId>aas4j-dataformat-aasx</artifactId>
         </dependency>
         <!-- Keycloak !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.keycloak.config</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- Vault !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.vault.client</artifactId>
-            <version>${project.version}</version>
+            <artifactId>vault.client</artifactId>
+            <version>${vault.client.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.keycloak.client</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.credentials</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
+            <scope>compile</scope>
+        </dependency>
+        <!-- Keycloak !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.utils.keycloak</artifactId>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- Platform Management Service Client !-->
@@ -111,9 +163,9 @@
         </dependency>
         <!-- Testing | Spring !-->
         <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-contract-wiremock</artifactId>
-            <version>${spring-cloud-contract-wiremock.version}</version>
+            <groupId>org.wiremock.integrations</groupId>
+            <artifactId>wiremock-spring-boot</artifactId>
+            <version>${wiremock-spring-boot.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -129,37 +181,40 @@
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>junit-jupiter</artifactId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>mariadb</artifactId>
+            <artifactId>testcontainers-mariadb</artifactId>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.testing.containers</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.testing.utils</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.vault.testing</artifactId>
-            <version>${project.version}</version>
+            <artifactId>vault.testing</artifactId>
+            <version>${vault.client.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.keycloak.testing</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>test</scope>
         </dependency>
 
+            <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
 </project>

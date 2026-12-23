@@ -26,7 +26,7 @@
           <v-btn
             variant="elevated"
             color="error"
-            @click.native="$emit('canceled')"
+            @click="$emit('canceled')"
           >
             Cancel
           </v-btn>
@@ -71,6 +71,7 @@ export default {
         default: null
       }
     },
+    emits: ['canceled', 'confirmed'],
     setup(props){
       const active = toRef(props, 'show')
       return{
@@ -95,7 +96,7 @@ export default {
           apiCall = ServiceManagementClient.serviceCategoriesApi.createServiceCategory(this.serviceCategoryUpdate)
         }
 
-        apiCall.then(() => {
+        apiCall.then(response => {
           if (this.editMode) {
             this.$toast.info('Service category successfully updated')
           } else {
@@ -105,7 +106,12 @@ export default {
           const serviceOfferingsStore = useServiceOfferingsStore();
           serviceOfferingsStore.getServiceOfferingCategories();
 
-          this.$emit('confirmed', this.serviceVendorUpdate)
+          // On creation the backend assigns the id of the category
+          const serviceCategory = { ...this.serviceCategoryUpdate }
+          if (!this.editMode && response?.data?.serviceCategoryId != null) {
+            serviceCategory.id = response.data.serviceCategoryId
+          }
+          this.$emit('confirmed', serviceCategory)
         }).catch(exception => {
           this.$toast.error('Failed to create service category')
           console.log('Service category creation failed: ' + exception.response.data.message)

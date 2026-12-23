@@ -2,7 +2,7 @@
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import { computed } from 'vue'
 import {CredentialDataType} from "@/api/platform-management/client";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import {useClipboard} from "@vueuse/core";
 
 const props = defineProps({
@@ -32,12 +32,15 @@ const copyToClipboard = (content) => {
     <!-- USERNAME / PASSWORD -->
     <div v-if="credentialDataType === CredentialDataType.UsernamePassword">
       <RowWithLabel
-          label="Username"
-          :text="props.credential?.data?.username"
-          :copyable="true"
+        label="Username"
+        :text="props.credential?.data?.username"
+        :copyable="true"
       />
 
-      <RowWithLabel label="Password" :divider="false">
+      <RowWithLabel
+        label="Password"
+        :divider="false"
+      >
         <template #content>
           <v-tooltip>
             <template #activator="{ props: tp }">
@@ -51,27 +54,33 @@ const copyToClipboard = (content) => {
 
     <!-- KEY PAIR -->
     <div v-else-if="credentialDataType === CredentialDataType.KeyPair">
-      <RowWithLabel label="Public Key" >
+      <RowWithLabel label="Public Key">
         <template #content>
           <v-row>
             <v-col cols="11">
               <v-textarea
                 readonly
-                :value="credential?.data?.publicKey ?? ''"
+                :model-value="credential?.data?.publicKey ?? ''"
                 auto-grow
                 rows="1"
                 max-rows="6"
-                outlined
+                variant="outlined"
                 class="public-key-textarea"
               />
             </v-col>
-            <v-col cols="1" v-if="isSupported">
+            <v-col
+              v-if="isSupported"
+              cols="1"
+            >
               <v-btn
                 color="secondary"
                 size="small"
                 @click="copyToClipboard(props.credential?.data?.publicKey)"
               >
-                <v-icon icon="mdi-content-copy" color="white" />
+                <v-icon
+                  icon="mdi-content-copy"
+                  color="white"
+                />
               </v-btn>
             </v-col>
           </v-row>
@@ -93,7 +102,6 @@ const copyToClipboard = (content) => {
     <div v-else>
       Unsupported credential type '{{ credentialDataType }}', cannot display.
     </div>
-
   </div>
 </template>
 

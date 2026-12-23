@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>resource_management</artifactId>
+
+    <name>Eclipse SLM - resource_management</name>
     <version>${revision}</version>
     <packaging>pom</packaging>
 
@@ -19,5 +21,19 @@
         <module>resource_management.service</module>
         <module>resource_management.features</module>
     </modules>
+
+    <build>
+        <plugins>
+            <!-- Sign artifacts and publish to Sonatype OSSRH !-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-gpg-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.sonatype.central</groupId>
+                <artifactId>central-publishing-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>

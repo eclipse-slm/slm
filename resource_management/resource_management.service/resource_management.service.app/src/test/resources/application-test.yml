@@ -30,6 +30,7 @@ spring:
     config:
       enabled: false
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: create-drop
       database-platform: org.hibernate.dialect.MariaDB105Dialect
@@ -40,7 +41,7 @@ spring:
 
   datasource:
     driver-class-name: 'org.testcontainers.jdbc.ContainerDatabaseDriver'
-    url: jdbc:tc:mariadb:10.5:///mariadb://${database.schema}?createDatabaseIfNotExist=true&serverTimezone=UTC
+    url: jdbc:tc:mariadb:11.8:///mariadb://${database.schema}?createDatabaseIfNotExist=true&serverTimezone=UTC&sslMode=disable
     username: ${database.username}
     password: ${database.password}
 
@@ -60,13 +61,6 @@ logging:
 keycloak:
   tenants:
     config-path: keycloak/
-
-awx:
-  username: admin
-  password: password
-  scheme: http
-  host: localhost
-  port: 80
 
 ### Consul
 consul:

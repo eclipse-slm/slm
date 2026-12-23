@@ -1,12 +1,15 @@
 package org.eclipse.slm.resource_management.features.profiler;
 
+import jakarta.persistence.EntityManager;
+import org.eclipse.slm.resource_management.common.actions.ActionParameter;
+import org.eclipse.slm.resource_management.common.actions.ActionParameterType;
 import org.junit.jupiter.api.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.test.annotation.Commit;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
@@ -31,6 +34,9 @@ public class ProfilerJpaRepositoryTest {
     @Autowired
     private ProfilerJpaRepository profilerJpaRepository;
 
+    @Autowired
+    private EntityManager entityManager;
+
     @Nested
     @Order(10)
     @DisplayName("Pre tests")
@@ -51,8 +57,8 @@ public class ProfilerJpaRepositoryTest {
     public class CrudTests {
         UUID testProfilerId = null;
         Profiler testProfiler = null;
-        AwxAction testAction = new AwxAction(
-                "https://github.com/FabOS-AI/fabos-slm-dc-dummy",
+        AnsibleAction testAction = new AnsibleAction(
+                "https://github.com/eclipse-slm/slm-dc-dummy",
                 "main",
                 "install.yml"
         );
@@ -95,6 +101,52 @@ public class ProfilerJpaRepositoryTest {
             assertTrue(
                 optionalProfiler.get().equals(testProfiler)
             );
+        }
+
+        @Test
+        @Order(32)
+        public void updateParameterOnly() {
+            var surveyItem = new ActionParameter(ActionParameterType.text, "name", "description", "variable");
+
+            assertEquals(List.of(surveyItem), saveAndReload(actionWith(List.of(surveyItem), false)).getParameter());
+        }
+
+        @Test
+        @Order(34)
+        public void updateActionParameterFieldOnly() {
+            var surveyItem = new ActionParameter(ActionParameterType.text, "name", "description", "variable");
+            surveyItem.setRequired(true);
+
+            var storedItem = saveAndReload(actionWith(List.of(surveyItem), false)).getParameter().get(0);
+
+            assertTrue(storedItem.getRequired());
+        }
+
+        @Test
+        @Order(36)
+        public void updateSkipableOnly() {
+            // First clear the previous test's parameters so skipable is the only changed field.
+            saveAndReload(actionWith(null, false));
+
+            assertTrue(saveAndReload(actionWith(null, true)).getSkipable());
+        }
+
+        private AnsibleAction actionWith(List<ActionParameter> parameter, boolean skipable) {
+            var action = new AnsibleAction(testAction.getRepo(), testAction.getRef(), testAction.getPlaybook());
+            action.setParameter(parameter);
+            action.setSkipable(skipable);
+            return action;
+        }
+
+        private AnsibleAction saveAndReload(AnsibleAction action) {
+            var update = new Profiler(testProfilerId);
+            update.setName(testProfiler.getName());
+            update.setAction(action);
+
+            profilerJpaRepository.saveAndFlush(update);
+            entityManager.clear();
+
+            return (AnsibleAction) profilerJpaRepository.findById(testProfilerId).orElseThrow().getAction();
         }
 
         @Test

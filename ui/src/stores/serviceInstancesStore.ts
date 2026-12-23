@@ -1,15 +1,17 @@
 import ApiState from '@/api/apiState.js'
-import {UUID} from "vue-uuid";
 import {defineStore} from "pinia";
 import logRequestError from "@/api/restApiHelper";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
+import type {ServiceInstance, ServiceInstanceGroup} from "@/api/service-management/client";
 
+/** Service instance as held in the store; markedForDelete is a UI-only flag. */
+type StoredServiceInstance = ServiceInstance & { markedForDelete?: boolean };
 
 interface ServiceInstancesStoreState{
     apiState: number,
-    services: any[],
-    servicesMarkedForDelete: any[],
-    serviceInstanceGroups: any[],
+    services: StoredServiceInstance[],
+    servicesMarkedForDelete: StoredServiceInstance[],
+    serviceInstanceGroups: ServiceInstanceGroup[],
 }
 
 export const useServiceInstancesStore = defineStore('serviceInstancesStore', {
@@ -28,8 +30,11 @@ export const useServiceInstancesStore = defineStore('serviceInstancesStore', {
 
     actions: {
         setServices (services) {
-            this.services = services
+            this.services = (services ?? []).filter(service => service != null)
             this.servicesMarkedForDelete.forEach(serviceMarkedForDelete => {
+                if (serviceMarkedForDelete == null) {
+                    return
+                }
                 const filteredServices = this.services.find(service => service.id === serviceMarkedForDelete.id)
                 if (filteredServices) {
                     filteredServices.markedForDelete = true
@@ -39,6 +44,9 @@ export const useServiceInstancesStore = defineStore('serviceInstancesStore', {
         },
 
         setServiceMarkedForDelete (serviceToDelete) {
+            if (serviceToDelete == null) {
+                return
+            }
             if (this.servicesMarkedForDelete.indexOf(serviceToDelete) === -1) { this.servicesMarkedForDelete.push(serviceToDelete) }
             this.services.forEach(service => {
                 if (service.id === serviceToDelete.id) {

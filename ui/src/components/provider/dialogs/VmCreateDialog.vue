@@ -9,10 +9,7 @@
         color="primary"
         theme="dark"
       >
-        <v-row
-          align="center"
-          justify="center"
-        >
+        <v-row class="align-center justify-center">
           <v-col cols="11">
             <div class="font-weight-light">
               {{ title }}
@@ -71,6 +68,7 @@ export default {
       default: null
     }
   },
+  emits: ['canceled'],
   setup(props){
     const active = toRef(props, 'show')
     return{

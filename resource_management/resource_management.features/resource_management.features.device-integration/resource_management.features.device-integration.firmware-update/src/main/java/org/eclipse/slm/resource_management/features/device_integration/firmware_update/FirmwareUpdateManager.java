@@ -3,25 +3,32 @@ package org.eclipse.slm.resource_management.features.device_integration.firmware
 import org.apache.logging.log4j.util.Base64Util;
 import org.eclipse.digitaltwin.aas4j.v3.model.Property;
 import org.eclipse.digitaltwin.aas4j.v3.model.Submodel;
+import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelDescriptor;
 import org.eclipse.digitaltwin.aas4j.v3.model.SubmodelElementCollection;
-import org.eclipse.slm.common.aas.model.shellrepository.exceptions.ShellNotFoundException;
-import org.eclipse.slm.common.aas.clients.shellrepository.AasRepositoryClient;
-import org.eclipse.slm.common.aas.clients.shellrepository.AasRepositoryClientFactory;
-import org.eclipse.slm.common.aas.clients.submodelregistry.SubmodelRegistryClient;
-import org.eclipse.slm.common.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
-import org.eclipse.slm.common.aas.clients.submodelrepository.SubmodelRepositoryClientFactory;
-import org.eclipse.slm.common.aas.repositories.exceptions.SubmodelNotFoundException;
+import org.eclipse.slm.resource_management.common.aas.ShellNotFoundException;
+import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClient;
+import org.eclipse.slm.aas.clients.shellrepository.AasRepositoryClientFactory;
+import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClient;
+import org.eclipse.slm.aas.clients.submodelregistry.SubmodelRegistryClientFactory;
+import org.eclipse.slm.aas.clients.core.auth.JwtAuthenticationTokenAuthRequestInterceptor;
+import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClient;
+import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFactory;
+import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
+import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
+import org.eclipse.slm.resource_management.common.aas.SubmodelNotFoundException;
 import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
 import org.eclipse.slm.common.minio.client.MinioClient;
 import org.eclipse.slm.common.minio.model.exceptions.*;
 import org.eclipse.slm.common.utils.files.FileDownloader;
 import org.eclipse.slm.common.utils.keycloak.KeycloakTokenUtil;
+import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
 import org.eclipse.slm.resource_management.common.credentials.ResourceCredentialsManager;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceTypeNotFoundException;
 import org.eclipse.slm.resource_management.common.resource_types.ResourceTypesManager;
 import org.eclipse.slm.resource_management.features.device_integration.firmware_update.exceptions.FirmwareUpdateFileNotFoundException;
 import org.eclipse.slm.resource_management.features.device_integration.firmware_update.model.*;
+import org.eclipse.slm.resource_management.common.resources.BasicResource;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,7 +37,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.annotation.PostConstruct;
+import jakarta.annotation.PostConstruct;
 import javax.net.ssl.SSLException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -60,16 +67,23 @@ public class FirmwareUpdateManager {
 
     private final SubmodelRegistryClient submodelRegistryClient;
 
+    private final SubmodelRepositoryClient submodelRepositoryClient;
+
     private final MinioClient minioClient;
 
     private final KeycloakServiceClient keycloakServiceClient;
 
     private final ResourceCredentialsManager resourceCredentialsManager;
 
+    /** Internal hosts firmware files may be downloaded from; public hosts are always allowed. */
+    @Value("${firmware-update.download.allowed-hosts:}")
+    private List<String> downloadAllowedHosts = List.of();
+
     public FirmwareUpdateManager(@Value("${deployment.url}")String resourceManagementDeploymentUrl,
                                  ResourcesManager resourcesManager, ResourceTypesManager resourceTypesManager, FirmwareUpdateJobJpaRepository firmwareUpdateJobRepository,
                                  AasRepositoryClientFactory aasRepositoryClientFactory,
                                  SubmodelRegistryClientFactory submodelRegistryClientFactroy,
+                                 SubmodelRepositoryClientFactory submodelRepositoryClientFactory,
                                  MinioClient minioClient,
                                  KeycloakServiceClient keycloakServiceClient,
                                  ResourceCredentialsManager resourceCredentialsManager) {
@@ -77,8 +91,9 @@ public class FirmwareUpdateManager {
         this.resourcesManager = resourcesManager;
         this.resourceTypesManager = resourceTypesManager;
         this.firmwareUpdateJobRepository = firmwareUpdateJobRepository;
-        this.aasRepositoryClient = aasRepositoryClientFactory.getClient();
-        this.submodelRegistryClient = submodelRegistryClientFactroy.getClient();
+        this.aasRepositoryClient = AasClientSupport.aasRepositoryClient(aasRepositoryClientFactory);
+        this.submodelRegistryClient = AasClientSupport.submodelRegistryClient(submodelRegistryClientFactroy);
+        this.submodelRepositoryClient = AasClientSupport.submodelRepositoryClient(submodelRepositoryClientFactory);
         this.minioClient = minioClient;
         this.keycloakServiceClient = keycloakServiceClient;
         this.resourceCredentialsManager = resourceCredentialsManager;
@@ -95,6 +110,12 @@ public class FirmwareUpdateManager {
         }
     }
 
+    /**
+     * Update information for system flows without a user (e.g. after the driver activated an update). Reads the
+     * resource with an internal context that sees every resource and is used for this lookup only: the token of the
+     * service account carries no authorities, so {@link UserContext#fromJwt} would give no access at all. Never call
+     * it for a request of a user.
+     */
     public UpdateInformationResource getUpdateInformationOfResource(UUID resourceId) {
         JwtAuthenticationToken jwtAuthenticationToken = null;
         try {
@@ -103,10 +124,20 @@ public class FirmwareUpdateManager {
             throw new RuntimeException(e);
         }
 
-        return this.getUpdateInformationOfResource(resourceId, jwtAuthenticationToken);
+        var internalContext = new UserContext(Set.of(), true, KeycloakTokenUtil.getToken(jwtAuthenticationToken));
+        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, internalContext);
+
+        return this.getUpdateInformation(resource, jwtAuthenticationToken);
     }
 
     public UpdateInformationResource getUpdateInformationOfResource(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
+        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, UserContext.fromJwt(jwtAuthenticationToken));
+
+        return this.getUpdateInformation(resource, jwtAuthenticationToken);
+    }
+
+    private UpdateInformationResource getUpdateInformation(BasicResource resource, JwtAuthenticationToken jwtAuthenticationToken) {
+        var resourceId = resource.getId();
         var softwareNameplateSubmodels = this.getSoftwareNameplateSubmodelsOfResource(resourceId, jwtAuthenticationToken);
         var availableFirmwareVersions = this.getAvailableFirmwareVersionsFromSoftwareNameplates(softwareNameplateSubmodels);
 
@@ -115,9 +146,6 @@ public class FirmwareUpdateManager {
         updateInformation.setAvailableFirmwareVersions(availableFirmwareVersions);
 
         FirmwareVersionDetails currentFirmwareVersion = null;
-        var accessToken = KeycloakTokenUtil.getToken(jwtAuthenticationToken);
-        var resource = this.resourcesManager.getResourceByIdOrThrow(resourceId, accessToken);
-
         for (int i = 0; i < availableFirmwareVersions.size(); i++) {
             var firmwareVersion = availableFirmwareVersions.get(i);
             if (firmwareVersion.getVersion().equals(resource.getFirmwareVersion())) {
@@ -157,10 +185,9 @@ public class FirmwareUpdateManager {
 
         var softwareNameplateSubmodels = new ArrayList<Submodel>();
         for (var softwareNameplateId : resourceType.getSoftwareNameplateIds()) {
-            var softwareNameplateSubmodelDescriptor = this.submodelRegistryClient.getSubmodelDescriptor(softwareNameplateId);
+            var softwareNameplateSubmodelDescriptor = this.submodelRegistryClient.findSubmodelDescriptor(softwareNameplateId);
             if (softwareNameplateSubmodelDescriptor.isPresent()) {
-                var scopedSubmodelRepositoryClient = SubmodelRepositoryClientFactory.FromSubmodelDescriptor(softwareNameplateSubmodelDescriptor.get());
-                var softwareNameplateSubmodel = scopedSubmodelRepositoryClient.getSubmodelOrThrow(softwareNameplateSubmodelDescriptor.get().getId());
+                var softwareNameplateSubmodel = this.getSubmodel(softwareNameplateSubmodelDescriptor.get(), jwtAuthenticationToken);
 
                 softwareNameplateSubmodels.add(softwareNameplateSubmodel);
             }
@@ -200,15 +227,13 @@ public class FirmwareUpdateManager {
     }
 
     public void downloadFirmwareUpdateFileFromVendor(String softwareNameplateId, JwtAuthenticationToken jwtAuthenticationToken) {
-        var softwareNameplateOptional = this.submodelRegistryClient.getSubmodelDescriptor(softwareNameplateId);
+        var softwareNameplateOptional = this.submodelRegistryClient.findSubmodelDescriptor(softwareNameplateId);
         if (softwareNameplateOptional.isEmpty()) {
             LOG.error("Software nameplate with ID {} not found", softwareNameplateId);
             throw new SubmodelNotFoundException(softwareNameplateId);
         }
 
-        var submodelRepositoryClient = SubmodelRepositoryClientFactory.FromSubmodelDescriptor(softwareNameplateOptional.get(), jwtAuthenticationToken);
-
-        var softwareNameplateSubmodel = submodelRepositoryClient.getSubmodelOrThrow(softwareNameplateId);
+        var softwareNameplateSubmodel = this.getSubmodel(softwareNameplateOptional.get(), jwtAuthenticationToken);
         softwareNameplateSubmodel.getSubmodelElements().stream()
                 .filter(se -> se.getIdShort().equals("SoftwareNameplateType"))
                 .findAny()
@@ -221,7 +246,8 @@ public class FirmwareUpdateManager {
                                 var installationUri = ((Property) prop).getValue();
                                 if (installationUri != null && !installationUri.isEmpty()) {
                                     try {
-                                        var firmwareUpdateFile = FileDownloader.downloadFile(installationUri);
+                                        var firmwareUpdateFile = FileDownloader.downloadFile(installationUri,
+                                                this.downloadAllowedHosts, FileDownloader.DEFAULT_MAX_SIZE_BYTES);
                                         var softwareNameplateIdBase64Encoded = Base64.getEncoder().encodeToString(softwareNameplateId.getBytes());
                                         this.addOrUpdateFirmwareUpdateFile(softwareNameplateIdBase64Encoded, firmwareUpdateFile);
                                     } catch (Exception e) {
@@ -232,9 +258,25 @@ public class FirmwareUpdateManager {
                 });
     }
 
+    /**
+     * Reads a submodel. A submodel of our own repository is read internally: the registry holds its external URL,
+     * where Traefik rejects the token of the service account. Any other one is read through its descriptor.
+     */
+    private Submodel getSubmodel(SubmodelDescriptor descriptor, JwtAuthenticationToken jwtAuthenticationToken) {
+        var endpoint = descriptor.getEndpoints() == null || descriptor.getEndpoints().isEmpty()
+                ? null
+                : descriptor.getEndpoints().get(0).getProtocolInformation().getHref();
+        if (AasClientSupport.isHostedInRepository(endpoint, this.submodelRepositoryClient.baseUrl())) {
+            return this.submodelRepositoryClient.findSubmodel(descriptor.getId())
+                    .orElseThrow(() -> new SubmodelNotFoundException(descriptor.getId()));
+        }
+        return SubmodelEndpoints.forDescriptor(descriptor, new JwtAuthenticationTokenAuthRequestInterceptor(jwtAuthenticationToken))
+                .getSubmodel();
+    }
+
     private List<Submodel> getSoftwareNameplateSubmodelsOfResource(UUID resourceId, JwtAuthenticationToken jwtAuthenticationToken) {
         var resourceAasId = ResourceAas.createAasIdFromResourceId(resourceId);
-        var resourceAasOptional = this.aasRepositoryClient.getAas(resourceAasId);
+        var resourceAasOptional = this.aasRepositoryClient.findShell(resourceAasId);
         if (resourceAasOptional.isEmpty()) {
             LOG.error("Resource AAS with ID {} not found", resourceAasId);
             throw new ShellNotFoundException(resourceAasId);
@@ -245,15 +287,14 @@ public class FirmwareUpdateManager {
         for (var submodelRef : resourceAas.getSubmodels()) {
             var submodelId = submodelRef.getKeys().get(0).getValue();
 
-            this.submodelRegistryClient.getSubmodelDescriptor(submodelId).ifPresent(submodelDescriptor -> {
+            this.submodelRegistryClient.findSubmodelDescriptor(submodelId).ifPresent(submodelDescriptor -> {
                 if (submodelDescriptor.getSemanticId() != null) {
                     if (!submodelDescriptor.getSemanticId().getKeys().isEmpty()) {
                         var semanticId = submodelDescriptor.getSemanticId().getKeys().get(0).getValue();
 
                         if (semanticId.equals("https://admin-shell.io/idta/SoftwareNameplate/1/0")) {
                             try {
-                                var submodelRepositoryClient = SubmodelRepositoryClientFactory.FromSubmodelDescriptor(submodelDescriptor, jwtAuthenticationToken);
-                                var submodel = submodelRepositoryClient.getSubmodelOrThrow(submodelDescriptor.getId());
+                                var submodel = this.getSubmodel(submodelDescriptor, jwtAuthenticationToken);
                                 if (submodel != null) {
                                     softwareNameplateSubmodels.add(submodel);
                                 }

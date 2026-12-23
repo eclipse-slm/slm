@@ -1,13 +1,13 @@
 ---
-permalink: /docs/getting-started/first-steps/step1/
 prev: /docs/getting-started/first-steps/
 ---
 
 # Step 1: Add a resource
 
-Log in to the Service Lifecycle Management (SLM) user interface of your host (e.g. https://myhost.local). As the SLM
-comes with a self-signed https certificate you will get a warning in your browser when trying to access the UI for the first time.
-You can ignore this warning and proceed to the UI:
+Log in to the Service Lifecycle Management (SLM) user interface of your host (e.g. https://myhost.local). As SLM
+uses certificates of its own certificate authority, your browser shows a warning when you access the UI for the first
+time. Either [trust the SLM root CA](/docs/operations/https-and-certificates#trust-the-slm-root-ca) or accept the
+warning and proceed to the UI:
 
 ![ssl-warning](/img/figures/first-steps/first-steps-step0-ignore-self-signed-cert.png)
 
@@ -51,5 +51,5 @@ and a credential name:
 Finally, finish adding the device by click `Add Remote Access`.
 
 
-As a result you should see your add device as resource in the overview:
+As a result you should see your added device as resource in the overview:
 ![first-steps-step1-add-resource-result](/img/figures/first-steps/first-steps-step1-add-resource-result.png)

@@ -11,7 +11,7 @@
           >
             <Field
               v-slot="{ field, errors }"
-              v-model="serviceOfferingVersion.version"
+              v-model="localVersion.version"
               name="Version"
               :rules="required"
             >
@@ -21,7 +21,7 @@
                 variant="outlined"
                 density="compact"
                 :error-messages="errors"
-                :model-value="serviceOfferingVersion.version"
+                :model-value="localVersion.version"
               />
             </Field>
 
@@ -36,13 +36,13 @@
                 >
                   <Field
                     v-slot="{ field, errors }"
-                    v-model="serviceOfferingVersion.deploymentDefinition.deploymentType"
+                    v-model="localVersion.deploymentDefinition.deploymentType"
                     name="Service Deployment"
                     :rules="required"
                   >
                     <v-select
                       v-bind="field"
-                      v-model="serviceOfferingVersion.deploymentDefinition.deploymentType"
+                      v-model="localVersion.deploymentDefinition.deploymentType"
                       :items="serviceOfferingDeploymentTypes"
                       item-title="prettyName"
                       item-value="value"
@@ -85,6 +85,8 @@
 </template>
 
 <script>
+import serviceOfferingVersionStepMixin
+  from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionStepMixin'
 import 'vue-json-pretty/lib/styles.css'
 
 import {Field, Form as ValidationForm} from "vee-validate";
@@ -94,6 +96,7 @@ import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
   export default {
     name: 'ServiceOfferingVersionWizardStep1Common',
     components: {Field, ValidationForm},
+    mixins: [serviceOfferingVersionStepMixin],
     props: {
       editMode: {
         type: Boolean,
@@ -104,6 +107,7 @@ import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
         default: null
       },
     },
+    emits: ['step-canceled', 'step-completed', 'update:serviceOfferingVersion'],
     setup(){
       const required = yup.string().required();
       const serviceOfferingsStore = useServiceOfferingsStore();
@@ -139,12 +143,14 @@ import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 
         // if in editMode aka during update, do not check version
         if (this.editMode) {
+            this.emitVersionUpdate()
             this.$emit('step-completed', this.stepNumber)
         } else {
           // check if service version has already been used in service offering
-          if(this.serviceOfferings.length > 0 && (this.serviceOfferings.find(so => so.id === this.serviceOfferingVersion.serviceOfferingId)?.versions.map(sov => sov.version)).includes(this.serviceOfferingVersion.version)){
-            this.$toast.error(`Version '${this.serviceOfferingVersion.version}' has already been used for this service offering!`)
+          if(this.serviceOfferings.length > 0 && (this.serviceOfferings.find(so => so.id === this.localVersion.serviceOfferingId)?.versions.map(sov => sov.version)).includes(this.localVersion.version)){
+            this.$toast.error(`Version '${this.localVersion.version}' has already been used for this service offering!`)
           } else {
+            this.emitVersionUpdate()
             this.$emit('step-completed', this.stepNumber)
           }
         }

@@ -4,6 +4,7 @@ import com.google.protobuf.ByteString;
 import org.eclipse.slm.resource_management.features.device_integration.common.discovery.driver.DriverInfo;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.model.*;
 import org.eclipse.slm.resource_management.features.device_integration.common.discovery.driver.AbstractDriverClient;
+import org.eclipse.slm.resource_management.features.device_integration.discovery.persistence.DiscoveredResourceRepository;
 import org.eclipse.slm.resource_management.features.device_integration.discovery.persistence.DiscoveryJobRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,9 +17,13 @@ public class DiscoveryDriverClient extends AbstractDriverClient {
 
     private final DiscoveryJobRepository discoveryJobRepository;
 
-    public DiscoveryDriverClient(DriverInfo driverInfo, DiscoveryJobRepository discoveryJobRepository) {
+    private final DiscoveredResourceRepository discoveredResourceRepository;
+
+    public DiscoveryDriverClient(DriverInfo driverInfo, DiscoveryJobRepository discoveryJobRepository,
+                                 DiscoveredResourceRepository discoveredResourceRepository) {
         super(driverInfo);
         this.discoveryJobRepository = discoveryJobRepository;
+        this.discoveredResourceRepository = discoveredResourceRepository;
     }
 
     public DiscoveryJob discover(DiscoveryJobListener discoveryJobListener, DiscoveryRequest discoveryRequest) {
@@ -46,18 +51,16 @@ public class DiscoveryDriverClient extends AbstractDriverClient {
 
         var asyncStub = siemens.industrialassethub.discover.v1.DeviceDiscoverApiGrpc.newStub(this.channel);
 
-        var discoverResponseStreamObserver = new DiscoverResponseStreamObserver(this.driverInfo, this.discoveryJobRepository, this.channel);
+        var discoverResponseStreamObserver = new DiscoverResponseStreamObserver(this.driverInfo, this.discoveryJobRepository,
+                this.discoveredResourceRepository, this.channel);
         discoverResponseStreamObserver.addListener(discoveryJobListener);
 
         LOG.info("Starting discovery job '{}' for driver '{}'", discoverResponseStreamObserver.getDiscoveryJob().getId(), this.driverInfo);
 
+        // The call is asynchronous: the observer persists the job and its results when the driver has finished. The job
+        // must not be saved here again, a fast driver may already have completed it and the state would be reset.
         asyncStub.discoverDevices(discoverRequestBuilder.build(), discoverResponseStreamObserver);
 
-        var discoveryJob = discoverResponseStreamObserver.getDiscoveryJob();
-        this.discoveryJobRepository.save(discoveryJob);
-
-        LOG.info("Completed Discovery job '{}' of driver '{}'", discoveryJob.getId(), this.driverInfo);
-
-        return discoveryJob;
+        return discoverResponseStreamObserver.getDiscoveryJob();
     }
 }

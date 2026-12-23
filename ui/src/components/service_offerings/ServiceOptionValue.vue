@@ -8,9 +8,10 @@
     <Field
       v-else
       v-slot="{ field, errors }"
-      v-model="serviceOption.defaultValue"
-      :name="serviceOption.name + '_DEFAULT_VALUE'"
-      :rules="getValidationRulesForServiceOption(serviceOption)"
+      :model-value="serviceOption.defaultValue"
+      :name="serviceOptionFieldName(serviceOption, '_DEFAULT_VALUE')"
+      :rules="validationRules"
+      @update:model-value="onDefaultValueChanged"
     >
       <v-text-field
         v-if="serviceOption.valueType === 'STRING' ||
@@ -33,9 +34,10 @@
 
       <v-select
         v-if="serviceOption.valueType.startsWith('ENUM') && !definitionMode"
-        v-model="serviceOption.defaultValue"
+        :model-value="serviceOption.defaultValue"
         :items="serviceOption.valueOptions"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <v-text-field
@@ -52,41 +54,45 @@
 
       <v-checkbox
         v-if="serviceOption.valueType === 'BOOLEAN'"
-        v-model="serviceOption.defaultValue"
+        :model-value="serviceOption.defaultValue"
         :readonly="!serviceOption.editable && !definitionMode"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <!-- AAS !-->
       <v-select
         v-if="serviceOption.valueType === 'AAS_SM_TEMPLATE' && definitionMode"
-        v-model="serviceOption.defaultValue"
+        :model-value="serviceOption.defaultValue"
         placeholder="Select required submodel template"
         item-value="semanticId"
         item-title="name"
         :items="aasSubmodelTemplates"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <v-select
         v-if="serviceOption.valueType === 'AAS_SM_TEMPLATE' && !definitionMode"
-        v-model="serviceOption.defaultValue"
+        :model-value="selectedAasSubmodelTemplateInstance"
         placeholder="Select AAS"
         item-value="id"
         item-title="name"
         :items="aasSubmodelTemplateInstances"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <!-- System Variables !-->
       <v-select
         v-if="serviceOption.valueType === 'SYSTEM_VARIABLE' && definitionMode"
-        v-model="serviceOption.defaultValue"
+        :model-value="serviceOption.defaultValue"
         placeholder="Select system variable"
         item-value="key"
         item-title="name"
         :items="serviceManagementSystemVariables"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <v-tooltip
@@ -110,12 +116,13 @@
       <!-- Deployment Variables !-->
       <v-select
         v-if="serviceOption.valueType === 'DEPLOYMENT_VARIABLE' && definitionMode"
-        v-model="serviceOption.defaultValue"
+        :model-value="serviceOption.defaultValue"
         placeholder="Select deployment variable"
         item-value="key"
         item-title="prettyName"
         :items="serviceManagementDeploymentVariables"
         :error-messages="errors"
+        @update:model-value="onDefaultValueChanged"
       />
 
       <v-tooltip
@@ -141,13 +148,15 @@
 
 <script>
 import {serviceOptionMixin} from '@/utils/serviceOptionUtil'
+import * as yup from 'yup'
 
 import {Field} from "vee-validate";
+import {serviceOptionFieldName} from "@/components/service_offerings/wizard_service_offering_version/listEditors";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
-import {useCatalogStore} from "@/stores/catalogStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
+import {encodeAasId} from "@/utils/aasId";
 
 export default {
     name: 'ServiceOptionValue',
@@ -169,31 +178,54 @@ export default {
         default: false
       }
     },
+    emits: ['update:serviceOption'],
     setup(){
       const serviceOfferingsStore = useServiceOfferingsStore();
       const resourceDevicesStore = useResourceDevicesStore();
-      const catalogStore = useCatalogStore();
-      return {serviceOfferingsStore, resourceDevicesStore, catalogStore};
+      return {serviceOfferingsStore, resourceDevicesStore};
     },
     data () {
       return {
+        aasSubmodelTemplates: [],
         aasSubmodelTemplateInstances: [],
       }
     },
     computed: {
+      isAasSubmodelTemplateOrder() {
+        return this.serviceOption.valueType === 'AAS_SM_TEMPLATE' && !this.definitionMode
+      },
+      // When ordering, the value starts as the semantic id of the template: show it as empty until an instance is chosen
+      selectedAasSubmodelTemplateInstance() {
+        const value = this.serviceOption.defaultValue
+        return this.aasSubmodelTemplateInstances.some(instance => instance.id === value) ? value : null
+      },
+      validationRules() {
+        if (this.isAasSubmodelTemplateOrder) {
+          return yup.string().nullable().test('aas-instance', 'Select an AAS',
+              value => this.aasSubmodelTemplateInstances.some(instance => instance.id === value))
+        }
+        return this.getValidationRulesForServiceOption(this.serviceOption, this.definitionMode)
+      },
       serviceManagementSystemVariables() {
         return this.serviceOfferingsStore.serviceManagementSystemVariables
       },
       serviceManagementDeploymentVariables () {
         return this.serviceOfferingsStore.serviceManagementDeploymentVariables
       },
-      aasSubmodelTemplates () {
-        return this.catalogStore.aasSubmodelTemplates
-      },
     },
     created() {
-      if (this.serviceOption.valueType === 'AAS_SM_TEMPLATE' && !this.definitionMode) {
-        ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(this.serviceOption.defautlValue)
+      if (this.serviceOption.valueType === 'AAS_SM_TEMPLATE' && this.definitionMode) {
+        // Known submodel templates are configured in the Resource Management (slm.aas.submodel-templates), the list may be empty
+        ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplates()
+            .then(response => {
+              this.aasSubmodelTemplates = response.data ?? [];
+            }).catch(logRequestError)
+      }
+      // When ordering, the default value of an AAS_SM_TEMPLATE option is the semantic id of the submodel template that
+      // was selected in the definition, the user selects one of its instances. The endpoint expects the semantic id
+      // Base64URL-encoded.
+      if (this.serviceOption.valueType === 'AAS_SM_TEMPLATE' && !this.definitionMode && this.serviceOption.defaultValue) {
+        ResourceManagementClient.submodelTemplatesRestControllerApi.getSubmodelTemplateInstancesBySemanticId(encodeAasId(this.serviceOption.defaultValue))
             .then(response => {
               if(response.data){
                 this.aasSubmodelTemplateInstances = response.data;
@@ -202,6 +234,10 @@ export default {
       }
     },
     methods: {
+      serviceOptionFieldName,
+      onDefaultValueChanged (defaultValue) {
+        this.$emit('update:serviceOption', { ...this.serviceOption, defaultValue })
+      },
       ipValueChanged (value) {
         console.log(value)
       },

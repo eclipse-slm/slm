@@ -2,22 +2,47 @@ import ApiState from '@/api/apiState'
 import {defineStore} from "pinia";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
-import jp from "jsonpath";
-import { Base64 } from "js-base64";
+import {mapWithConcurrency} from "@/utils/mapWithConcurrency";
+import {JSONPath} from "jsonpath-plus";
+import type {
+    AssetAdministrationShell,
+    ConnectionTypeDTO,
+    FirmwareUpdateJob,
+    Location as ResourceLocation,
+    Profiler,
+    ResourceDTO,
+    ResourceType,
+    UpdateInformationResource,
+} from "@/api/resource-management/client";
+
+/** Upper bound of concurrent per-resource requests (submodel values, update information). */
+const MAX_PARALLEL_RESOURCE_REQUESTS = 4;
+
+/** Resource as held in the store; markedForDelete is a UI-only flag. */
+type StoredResource = ResourceDTO & { markedForDelete?: boolean };
+
+/**
+ * Submodel values of one resource, keyed by submodel idShort. The API declares the response as string,
+ * but it arrives as parsed JSON (e.g. { Nameplate: { valuesOnlyMap: {...} } }).
+ */
+type ResourceSubmodelValues = Record<string, Record<string, unknown>>;
+
+// idShorts of the submodels whose values the device list and the device details show
+export const DEVICE_VIEW_SUBMODEL_ID_SHORTS = ['Nameplate', 'DeviceInfo'];
 
 interface ResourceDevicesStoreState{
     apiState: number,
 
-    resources: any[],
-    resourceTypes: any[],
-    resourceAasDescriptors: any[],
-    resourceAASValues: {}
-    resourceConnectionTypes: any[],
-    locations: any[],
-    profiler: any[],
+    resources: StoredResource[],
+    resourceTypes: ResourceType[],
+    resourceAasDescriptors: AssetAdministrationShell[],
+    resourceAASValues: Record<string, ResourceSubmodelValues>
+    resourceConnectionTypes: ConnectionTypeDTO[],
+    locations: ResourceLocation[],
+    profiler: Profiler[],
 
-    firmwareUpdateInformationOfResources: {}
-    firmwareUpdateJobsOfResources: {}
+    firmwareUpdateInformationOfResources: Record<string, UpdateInformationResource>
+    firmwareUpdateJobsOfResources: Record<string, FirmwareUpdateJob[]>
 }
 
 export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
@@ -28,7 +53,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
         resources: [],
         resourceTypes: [],
         resourceAasDescriptors: [],
-        resourceAASValues: [],
+        resourceAASValues: {},
         resourceConnectionTypes: [],
         locations: [],
         profiler: [],
@@ -141,46 +166,50 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
                 })
         },
 
+        // Only the submodels the device views read (getResourceSubmodelByIdShort,
+        // getSubmodelElementValueOfResourceSubmodel): the values of the other submodels of a device, e.g. those of
+        // other servers, can be large and are not needed here
         async getResourceAasValues () {
-            return await Promise.all(this.resources.map(async (resource) => {
-                await ResourceManagementClient.resourcesSubmodelRepositoryApi.getAllSubmodelsValueOnly(Base64.encode("Resource_" + resource.id))
+            return await mapWithConcurrency(this.resources, MAX_PARALLEL_RESOURCE_REQUESTS, async (resource) => {
+                await ResourceManagementClient.submodelsApi.getResourceSubmodelValues(resource.id,
+                    DEVICE_VIEW_SUBMODEL_ID_SHORTS)
                     .then(
                         response => {
                             this.resourceAASValues[resource.id] = response.data;
                         }
                     ).catch(logRequestError)
-            }));
+            });
         },
 
         getResourceSubmodelByIdShort (resourceId, submodelIdShort) {
             try {
-                var submodel =this.resourceAASValues[resourceId][submodelIdShort]
+                const submodel =this.resourceAASValues[resourceId][submodelIdShort]
                 return submodel
-            } catch (e) {
+            } catch {
                 return "N/A"
             }
         },
 
         getSubmodelElementValueOfResourceSubmodel (resourceId, submodelIdShort, submodelElementJsonPath) {
             try {
-                var value = jp.value(this.resourceAASValues[resourceId][submodelIdShort]["valuesOnlyMap"], submodelElementJsonPath);
+                let value = JSONPath({path: submodelElementJsonPath, json: this.resourceAASValues[resourceId][submodelIdShort]["valuesOnlyMap"], wrap: true})[0];
                 if (value == undefined) {
                     value = "N/A";
                 }
                 return value
-            } catch (e) {
+            } catch {
                 return "N/A"
             }
         },
 
         async getFirmwareUpdateInformationOfAllResources() {
-            return await Promise.all(this.resources.map(async (resource) => {
+            return await mapWithConcurrency(this.resources, MAX_PARALLEL_RESOURCE_REQUESTS, async (resource) => {
                 await ResourceManagementClient.resourcesUpdatesApi.getUpdateInformationOfResource(resource.id).then(
                     response => {
                         this.firmwareUpdateInformationOfResources[resource.id] = response.data;
                     }
                 ).catch(logRequestError)
-            }));
+            });
         },
 
         async getFirmwareUpdateInformationOfResource(resourceId: string) {
@@ -223,7 +252,7 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
         },
 
         async getProfiler() {
-            return await  ResourceManagementClient.profilerApi.getProfiler()
+            return await  ResourceManagementClient.profilerApi.getProfilers()
                 .then(
                     response => {
                         if (response.data){

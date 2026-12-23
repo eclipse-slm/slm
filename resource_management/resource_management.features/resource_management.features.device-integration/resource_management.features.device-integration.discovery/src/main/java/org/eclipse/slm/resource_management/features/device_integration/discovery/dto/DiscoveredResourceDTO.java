@@ -4,6 +4,7 @@ import java.util.UUID;
 
 public class DiscoveredResourceDTO {
 
+    /** Id of the asset as reported by the driver. */
     private String id;
 
     private UUID resourceId;
@@ -229,7 +230,7 @@ public class DiscoveredResourceDTO {
             return this;
         }
 
-        public Builder resultId(Boolean onboarded) {
+        public Builder onboarded(boolean onboarded) {
             this.onboarded = onboarded;
             return this;
         }

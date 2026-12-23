@@ -4,15 +4,17 @@
     :elevation="hovered"
     variant="outlined"
     :disabled="passive"
-    @mouseenter="hovered = 24"
+    @mouseenter="hovered = 5"
     @mouseleave="hovered = 0"
     @click="serviceClicked(service)"
   >
     <v-container>
       <v-list-item>
-        <v-list-item-avatar><v-img :src="'data:image/jpeg;base64,' + serviceVendorById(service.serviceVendorId).logo" /></v-list-item-avatar>
+        <template #prepend>
+          <v-avatar><v-img :src="getImageUrl(serviceVendorById(service.serviceVendorId)?.logo)" /></v-avatar>
+        </template>
         <v-list-item>
-          <v-list-item-title class="text-h5">
+          <v-list-item-title class="text-headline-medium">
             {{ service.title }}
           </v-list-item-title>
           <v-list-item-subtitle>{{ serviceVendorById(service.serviceVendorId).name }}</v-list-item-subtitle>
@@ -58,10 +60,15 @@
 
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import {storeToRefs} from "pinia";
+import getImageUrl from "@/utils/imageUtil";
 
 export default {
     name: 'ServiceOfferingCardList',
-    props: ['service', 'imgWidth', 'passive'],
+    props: {
+      service: { type: Object, required: true },
+      imgWidth: { type: [String, Number], default: null },
+      passive: { type: Boolean, default: false },
+    },
     setup(){
       const serviceOfferingsStore = useServiceOfferingsStore();
       const {serviceVendorById} = storeToRefs(serviceOfferingsStore)
@@ -75,6 +82,9 @@ export default {
     computed: {
     },
     methods: {
+      getImageUrl (imageData) {
+        return getImageUrl(imageData)
+      },
       serviceClicked (selectedService) {
         this.$router.push({ path: `/services/${selectedService.id}` })
       },

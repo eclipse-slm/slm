@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>resource_management.features.device-integration.discovery</artifactId>
+
+    <name>Eclipse SLM - resource_management.features.device-integration.discovery</name>
     <version>${revision}</version>
     <packaging>jar</packaging>
 
@@ -48,7 +50,14 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.messaging</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
+            <scope>compile</scope>
+        </dependency>
+        <!-- Keycloak !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.utils.keycloak</artifactId>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- Device Driver !-->
@@ -57,6 +66,22 @@
             <artifactId>resource_management.features.device-integration.common</artifactId>
             <version>${project.version}</version>
             <scope>compile</scope>
+        </dependency>
+        <!-- Testing !-->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-mariadb</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
     

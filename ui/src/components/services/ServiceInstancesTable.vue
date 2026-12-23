@@ -15,7 +15,7 @@
         class="px-2 py-2"
         mandatory
         base-color="disable"
-        @update:modelValue="onGroupByServiceInstanceGroupsClicked"
+        @update:model-value="onGroupByServiceInstanceGroupsClicked"
       >
         <v-btn
           :color="groupByServiceInstanceGroups === 0 ? 'secondary' : 'disable'"
@@ -103,6 +103,13 @@
         >
           {{ resourceById(serviceInstance.resourceId).hostname }}
         </span>
+        <span v-else-if="clusterById(serviceInstance.resourceId) !== undefined">
+          <v-icon
+            icon="mdi-server-network"
+            size="small"
+          />
+          {{ clusterById(serviceInstance.resourceId).name }}
+        </span>
         <div v-else>
           -
         </div>
@@ -112,64 +119,7 @@
       <template
         #item.actions="{ item : serviceInstance }"
       >
-        <v-row align="center">
-          <v-btn
-            :disabled="serviceInstance.markedForDelete"
-            class="ml-4"
-            color="error"
-            size="small"
-            @click.stop="onDeleteClicked(serviceInstance)"
-          >
-            <v-icon>mdi-delete</v-icon>
-          </v-btn>
-
-          <v-menu>
-            <template #activator="{ propsM }">
-              <v-tooltip location="top">
-                <template #activator="{ props }">
-                  <div v-bind="!availableVersionChangesOfServices[serviceInstance.id] ? props : ''">
-                    <v-btn
-                      :disabled="!availableVersionChangesOfServices[serviceInstance.id]"
-                      color="blue"
-                      class="ml-4"
-                      size="small"
-                      v-bind="propsM"
-                    >
-                      <v-icon>
-                        mdi-upload
-                      </v-icon>
-                    </v-btn>
-                  </div>
-                </template>
-                <span>No version changes available</span>
-              </v-tooltip>
-            </template>
-
-            <v-list>
-              <v-list-subheader>Available versions</v-list-subheader>
-              <v-list-item
-                v-for="(availableVersionChange, i) in availableVersionChangesOfServices[serviceInstance.id]"
-                :key="i"
-              >
-                <v-list-item-title>
-                  <v-row>
-                    <v-col cols="7">
-                      {{ availableVersionChange.version }}
-                    </v-col>
-                    <v-col cols="1">
-                      <v-icon
-                        :color="availableVersionChange.changeType == 'UP' ? 'green' : 'orange'"
-                        @click.stop="onServiceInstanceVersionChangedClicked(serviceInstance, availableVersionChange)"
-                      >
-                        {{ availableVersionChange.changeType == 'UP' ? 'mdi-upload' : 'mdi-download' }}
-                      </v-icon>
-                    </v-col>
-                  </v-row>
-                </v-list-item-title>
-              </v-list-item>
-            </v-list>
-          </v-menu>
-        </v-row>
+        <RowActionsMenu :items="serviceInstanceActions(serviceInstance)" />
       </template>
     </v-data-table>
 
@@ -199,11 +149,13 @@
 <script>
 import ServiceInstanceDeleteDialog from '@/components/services/ServiceInstanceDeleteDialog.vue'
 import DeviceInfoView from '@/components/resources/deviceinfo/DeviceInfoView.vue'
+import RowActionsMenu from '@/components/tables/RowActionsMenu.vue'
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import {serviceInstanceMixin} from "@/components/services/serviceInstanceMixin";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 import {storeToRefs} from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import logRequestError from "@/api/restApiHelper";
@@ -213,8 +165,9 @@ export default {
     comments: {
       ServiceInstanceDeleteDialog,
     },
-    components: { ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog },
+    components: { RowActionsMenu, ServiceInstanceDeleteDialog, DeviceInfoView, ConfirmDialog },
     mixins: [ serviceInstanceMixin ],
+    emits: ['service-instance-clicked'],
     setup(){
       const serviceInstancesStore = useServiceInstancesStore();
       const serviceOfferingsStore = useServiceOfferingsStore();
@@ -222,7 +175,8 @@ export default {
       const {serviceInstanceGroupById} = storeToRefs(serviceInstancesStore)
       const {serviceOfferingById} = storeToRefs(serviceOfferingsStore)
       const {resourceById} = storeToRefs(resourceDevicesStore)
-      return {serviceInstancesStore, resourceDevicesStore, serviceOfferingById, serviceInstanceGroupById, resourceById};
+      const {clusterById} = storeToRefs(useResourceClustersStore())
+      return {serviceInstancesStore, resourceDevicesStore, serviceOfferingById, serviceInstanceGroupById, resourceById, clusterById};
     },
     data () {
       return {
@@ -232,7 +186,7 @@ export default {
           { title: 'Ports', key: 'ports', sortable: true, width: '20%' },
           { title: 'Tags', key: 'tags', sortable: true },
           { title: 'Resource', key: 'resource', sortable: true },
-          { title: 'Actions', key: 'actions' },
+          { title: 'Actions', key: 'actions', align: 'center' },
         ],
         serviceToDelete: null,
         selectedResource: null,
@@ -255,18 +209,78 @@ export default {
       },
 
     },
+    watch: {
+      services: {
+        handler () {
+          this.rebuildGroupedServices()
+          this.updateAvailableVersionChanges()
+        },
+        immediate: true,
+        deep: true,
+      },
+      groupByServiceInstanceGroups () {
+        this.rebuildGroupedServices()
+      }
+    },
     created() {
-
-      this.groupedServices = this.services
-      this.services.forEach(service => {
-        ServiceManagementClient.serviceInstancesApi.getAvailableVersionChangesForServiceInstance(service.id).then(response => {
-          if (response.data && response.data.length > 0) {
-            this.availableVersionChangesOfServices[service.id] = response.data;
-          }
-        }).catch(logRequestError)
-      })
+      this.rebuildGroupedServices()
+      this.updateAvailableVersionChanges()
     },
     methods: {
+      serviceInstanceActions (serviceInstance) {
+        const versionChanges = this.availableVersionChangesOfServices[serviceInstance.id] ?? []
+        return [
+          {
+            key: 'change-version',
+            title: 'Change version',
+            icon: 'mdi-upload',
+            disabled: versionChanges.length === 0,
+            children: [
+              { key: 'versions', header: true, title: 'Available versions' },
+              ...versionChanges.map(change => ({
+                key: change.version,
+                title: change.version,
+                icon: change.changeType === 'UP' ? 'mdi-upload' : 'mdi-download',
+                color: change.changeType === 'UP' ? 'success' : 'warning',
+                onClick: () => this.onServiceInstanceVersionChangedClicked(serviceInstance, change),
+              })),
+            ],
+          },
+          { key: 'delete', title: 'Delete', icon: 'mdi-delete', color: 'error', disabled: serviceInstance.markedForDelete, onClick: () => this.onDeleteClicked(serviceInstance) },
+        ]
+      },
+      rebuildGroupedServices () {
+        if (this.groupByServiceInstanceGroups === 1) {
+          this.groupedServices = []
+          this.services.forEach(service => {
+            if (service.groupIds.length === 0) {
+              const serviceWithGroup = JSON.parse(JSON.stringify(service))
+              serviceWithGroup.groupName = 'No group'
+              serviceWithGroup.rowId = service.id + "_ungrouped"
+              this.groupedServices.push(serviceWithGroup)
+            } else {
+              service.groupIds.forEach(groupId => {
+                const serviceWithGroup = JSON.parse(JSON.stringify(service))
+                serviceWithGroup.groupName = this.serviceInstanceGroupById(groupId).name
+                serviceWithGroup.rowId = service.id + "_" + serviceWithGroup.groupName
+                this.groupedServices.push(serviceWithGroup)
+              })
+            }
+          })
+        } else {
+          this.groupedServices = this.services
+        }
+      },
+      updateAvailableVersionChanges () {
+        this.availableVersionChangesOfServices = {}
+        this.services.forEach(service => {
+          ServiceManagementClient.serviceInstancesApi.getAvailableVersionChangesForServiceInstance(service.id).then(response => {
+            if (response.data && response.data.length > 0) {
+              this.availableVersionChangesOfServices[service.id] = response.data;
+            }
+          }).catch(logRequestError)
+        })
+      },
       onDeleteClicked (clickedService) {
         this.serviceToDelete = clickedService
       },
@@ -274,10 +288,12 @@ export default {
         this.serviceToDelete = null
       },
       onServiceDeleteConfirmed () {
-        ServiceManagementClient.serviceInstancesApi.deleteServiceInstance(this.serviceToDelete.id).then().catch(logRequestError)
-        this.serviceInstancesStore.setServiceMarkedForDelete(this.serviceToDelete);
-        this.serviceToDelete = null
-        this.$toast.info('Service deletion started')
+        ServiceManagementClient.serviceInstancesApi.deleteServiceInstance(this.serviceToDelete.id).then(() => {
+          this.serviceInstancesStore.setServiceMarkedForDelete(this.serviceToDelete);
+          this.serviceInstancesStore.updateStore()
+          this.serviceToDelete = null
+          this.$toast.info('Service deletion started')
+        }).catch(logRequestError)
       },
 
       onServiceOfferingTextClicked (serviceOfferingId) {
@@ -306,27 +322,7 @@ export default {
       },
 
       onGroupByServiceInstanceGroupsClicked () {
-        if (this.groupByServiceInstanceGroups === 1) {
-          this.groupedServices = []
-          this.services.forEach(service => {
-            if (service.groupIds.length === 0) {
-              let serviceWithGroup = JSON.parse(JSON.stringify(service))
-              serviceWithGroup.groupName = 'No group'
-              serviceWithGroup.rowId = service.id + "_ungrouped"
-              this.groupedServices.push(serviceWithGroup)
-            } else {
-              service.groupIds.forEach(groupId => {
-                let serviceWithGroup = JSON.parse(JSON.stringify(service))
-                serviceWithGroup.groupName = this.serviceInstanceGroupById(groupId).name
-                serviceWithGroup.rowId = service.id + "_" + serviceWithGroup.groupName
-                this.groupedServices.push(serviceWithGroup)
-              })
-            }
-          })
-        }
-        else {
-          this.groupedServices = this.services
-        }
+        this.rebuildGroupedServices()
       },
 
       rowClass (item) {

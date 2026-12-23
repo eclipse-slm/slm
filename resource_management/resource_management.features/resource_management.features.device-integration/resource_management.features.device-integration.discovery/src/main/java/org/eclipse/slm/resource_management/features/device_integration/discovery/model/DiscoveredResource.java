@@ -1,11 +1,37 @@
 package org.eclipse.slm.resource_management.features.device_integration.discovery.model;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+
 import java.util.UUID;
 
+/**
+ * A device found by a discovery job. Each job has its own results, the same device found by several jobs has one
+ * result per job (same {@link #resourceId}, different {@link #resultId}).
+ */
+@Entity
+@Table(name = "discovered_resource", indexes = {
+        @Index(name = "idx_discovered_resource_job", columnList = "discovery_job_id"),
+        @Index(name = "idx_discovered_resource_resource", columnList = "resource_id")
+})
 public class DiscoveredResource {
 
-    private String id;
+    @Id
+    @Column(name = "result_id", length = 36, nullable = false)
+    private UUID resultId = UUID.randomUUID();
 
+    @Column(name = "discovery_job_id", length = 36, nullable = false)
+    private UUID discoveryJobId;
+
+    /** Id of the asset as reported by the driver. */
+    @Column(name = "asset_id")
+    private String assetId;
+
+    /** Id of the resource the device becomes when onboarded, derived from driver instance and asset id. */
+    @Column(name = "resource_id", length = 36)
     private UUID resourceId;
 
     private String name = "N/A";
@@ -22,15 +48,14 @@ public class DiscoveredResource {
 
     private String firmwareVersion = "N/A";
 
+    @Column(columnDefinition = "LONGTEXT")
     private String connectionParameters = "";
-
-    private boolean ignored = false;
 
     public DiscoveredResource() {
     }
 
     private DiscoveredResource(Builder builder) {
-        this.id = builder.id;
+        this.assetId = builder.assetId;
         this.resourceId = builder.resourceId;
         this.name = builder.name;
         this.serialNumber = builder.serialNumber;
@@ -40,15 +65,30 @@ public class DiscoveredResource {
         this.macAddress = builder.macAddress;
         this.firmwareVersion = builder.firmwareVersion;
         this.connectionParameters = builder.connectionParameters;
-        this.ignored = builder.ignored;
     }
 
-    public String getId() {
-        return id;
+    public UUID getResultId() {
+        return resultId;
     }
 
-    public void setId(String id) {
-        this.id = id;
+    public void setResultId(UUID resultId) {
+        this.resultId = resultId;
+    }
+
+    public UUID getDiscoveryJobId() {
+        return discoveryJobId;
+    }
+
+    public void setDiscoveryJobId(UUID discoveryJobId) {
+        this.discoveryJobId = discoveryJobId;
+    }
+
+    public String getAssetId() {
+        return assetId;
+    }
+
+    public void setAssetId(String assetId) {
+        this.assetId = assetId;
     }
 
     public UUID getResourceId() {
@@ -123,17 +163,9 @@ public class DiscoveredResource {
         this.connectionParameters = connectionParameters;
     }
 
-    public boolean isIgnored() {
-        return ignored;
-    }
-
-    public void setIgnored(boolean ignored) {
-        this.ignored = ignored;
-    }
-
     public static class Builder {
 
-        private String id;
+        private String assetId;
         private UUID resourceId;
         private String name = "N/A";
         private String serialNumber = "N/A";
@@ -143,10 +175,9 @@ public class DiscoveredResource {
         private String macAddress = "N/A";
         private String firmwareVersion = "N/A";
         private String connectionParameters = "";
-        private boolean ignored = false;
 
-        public Builder id(String id) {
-            this.id = id;
+        public Builder assetId(String assetId) {
+            this.assetId = assetId;
             return this;
         }
 
@@ -192,11 +223,6 @@ public class DiscoveredResource {
 
         public Builder connectionParameters(String connectionParameters) {
             this.connectionParameters = connectionParameters;
-            return this;
-        }
-
-        public Builder ignored(boolean ignored) {
-            this.ignored = ignored;
             return this;
         }
 

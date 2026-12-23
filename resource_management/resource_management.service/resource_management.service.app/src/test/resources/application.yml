@@ -62,6 +62,7 @@ spring:
       name: "user"
       password: "password"
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: update
     properties:
@@ -72,7 +73,7 @@ spring:
     platform: mysql
     initialization-mode: always
     driver-class-name=org: 'mariadb.jdbc.Driver'
-    url: jdbc:mariadb://${database.host}:${database.port}/${database.schema}?createDatabaseIfNotExist=true&serverTimezone=UTC
+    url: jdbc:mariadb://${database.host}:${database.port}/${database.schema}?createDatabaseIfNotExist=true&serverTimezone=UTC&sslMode=disable
     username: ${database.username}
     password: ${database.password}
 
@@ -92,16 +93,6 @@ notification-service:
 keycloak:
   tenants:
     config-path: keycloak/
-
-### AWX
-awx:
-  scheme: http
-  host: localhost
-  port: 8013
-  username: admin
-  password: password
-  polling-interval-in-s: 4
-  default-execution-environment: AWX-EE-SLM-1.4.0-RELEASE
 
 ### Vault
 vault:
@@ -158,7 +149,3 @@ aas:
     path:
     url: ${aas.concept-descriptions-repository.scheme}://${aas.concept-descriptions-repository.host}:${aas.concept-descriptions-repository.port}${aas.concept-descriptions-repository.path}
 
-### Monitoring
-monitoring:
-  service:
-    url: http://localhost:9080

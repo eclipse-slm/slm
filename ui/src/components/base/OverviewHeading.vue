@@ -1,16 +1,8 @@
 <template>
-  <v-container
-    fluid
-    class="ma-0 pa-0"
-  >
-    <v-row class="bg-secondary">
-      <v-col
-        class="text-h3 font-weight-light"
-      >
-        {{ text }}
-      </v-col>
-    </v-row>
-  </v-container>
+  <!-- ma-n3/pa-3 fill the padding of the material card heading (Vuetify 4 rows have no negative margins) -->
+  <div class="bg-secondary ma-n3 pa-3 text-display-small font-weight-light">
+    {{ text }}
+  </div>
 </template>
 <script>
 export default {

@@ -5,7 +5,7 @@
     style="border: thin solid rgba(0,0,0,.12) !important;"
     :elevation="hovered"
     height="100%"
-    @mouseenter="passive ? hovered = 0 : hovered = 24"
+    @mouseenter="passive ? hovered = 0 : hovered = 5"
     @mouseleave="hovered = 0"
     @click="$emit('click', serviceOffering)"
   >
@@ -15,11 +15,11 @@
     >
       <v-row no-gutters>
         <v-col>
-          <v-list-item :prepend-avatar="getImageUrl(serviceVendorById(serviceOffering.serviceVendorId).logo)">
-            <v-list-item-title class="text-h5">
+          <v-list-item :prepend-avatar="getImageUrl(serviceVendorById(serviceOffering.serviceVendorId)?.logo)">
+            <v-list-item-title class="text-headline-medium">
               {{ serviceOffering.name }}
             </v-list-item-title>
-            <v-list-item-subtitle>{{ serviceVendorById(serviceOffering.serviceVendorId).name }}</v-list-item-subtitle>
+            <v-list-item-subtitle>{{ serviceVendorById(serviceOffering.serviceVendorId)?.name }}</v-list-item-subtitle>
           </v-list-item>
         </v-col>
       </v-row>
@@ -43,10 +43,10 @@
             v-else
             v-model="selectedServiceOfferingVersion"
             label="Versions"
-            :items="serviceOffering.versions"
+            :items="sortedVersions"
             item-title="version"
             item-value="id"
-            @update:modelValue="onServiceOfferingVersionSelected"
+            @update:model-value="onServiceOfferingVersionSelected"
           />
         </v-col>
       </v-row>
@@ -62,11 +62,9 @@
             #placeholder
           >
             <v-row
-              class="fill-height ma-0"
-              align="center"
-              justify="center"
+              class="fill-height ma-0 align-center justify-center"
             >
-              <progress-circular v-if="!getImageUrl(serviceOffering.coverImage).includes('none')" />
+              <progress-circular />
             </v-row>
           </template>
         </v-img>
@@ -92,7 +90,14 @@ import {storeToRefs} from "pinia";
 export default {
     name: 'ServiceOfferingCardGrid',
     components: {ProgressCircular, TextWithLabel },
-    props: ['serviceOffering', 'imgWidth', 'passive', 'createOrEditMode', "showOnlyLatestVersion"],
+    props: {
+      serviceOffering: { type: Object, required: true },
+      imgWidth: { type: [String, Number], default: null },
+      passive: { type: Boolean, default: false },
+      createOrEditMode: { type: Boolean, default: false },
+      showOnlyLatestVersion: { type: Boolean, default: false },
+    },
+    emits: ['click', 'service-offering-version-selected'],
     setup(){
       const serviceOfferingsStore = useServiceOfferingsStore();
       const {serviceVendorById, serviceOfferingCategoryNameById, serviceOfferingDeploymentTypePrettyName} = storeToRefs(serviceOfferingsStore);
@@ -107,14 +112,22 @@ export default {
       }
     },
     computed: {
-
+      sortedVersions() {
+        const versions = this.serviceOffering.versions
+        if (!(versions?.length > 0)) {
+          return versions
+        }
+        return [...versions].sort(function (a, b) {
+          return new Date(b.created) - new Date(a.created);
+        })
+      },
       latestVersion() {
         let latestVersionFound = {}
         if (this.serviceOffering.versions?.length > 0) {
           latestVersionFound = this.serviceOffering.versions[0]
           this.serviceOffering.versions.forEach(version => {
-            let createdDateLatest = new Date(latestVersionFound.created)
-            let createdDateCurrent = new Date(version.created)
+            const createdDateLatest = new Date(latestVersionFound.created)
+            const createdDateCurrent = new Date(version.created)
             if (createdDateCurrent > createdDateLatest) {
               latestVersionFound = version
             }
@@ -133,11 +146,6 @@ export default {
         });
       }
 
-      if (this.serviceOffering.versions?.length > 0) {
-        this.serviceOffering.versions.sort(function (a, b) {
-          return new Date(b.created) - new Date(a.created);
-        })
-      }
       this.selectedServiceOfferingVersion = this.latestVersion
       if (this.serviceOffering.versions?.length > 0) {
         this.$emit('service-offering-version-selected', this.selectedServiceOfferingVersion.id)
@@ -146,7 +154,7 @@ export default {
     },
     methods: {
       getImageUrl (imageData) {
-        let imageUrl = getImageUrl(imageData)
+        const imageUrl = getImageUrl(imageData)
         return imageUrl
       },
       limitShortDescriptionLength (shortDescription) {

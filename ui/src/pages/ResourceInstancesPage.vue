@@ -36,7 +36,7 @@
               <ResourcesTableDevices
                 v-if="resources.length > 0"
                 class="mt-0 flex"
-                @resourceClicked="onResourceClicked"
+                @resource-clicked="onResourceClicked"
               />
             </v-row>
           </v-card-text>
@@ -56,7 +56,7 @@
           :active="!showCreateButton"
           icon="mdi-plus"
           class="mx-4"
-          elevation="15"
+          elevation="5"
           color="primary"
           location="right bottom"
           :app="true"

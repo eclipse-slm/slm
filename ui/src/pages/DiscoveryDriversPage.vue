@@ -21,7 +21,6 @@ import { onMounted } from 'vue';
 import {storeToRefs} from "pinia";
 import { useDiscoveryStore } from "@/stores/discoveryStore";
 import ApiState from '@/api/apiState';
-import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import DriversTable from "@/components/discovery/DriversTable.vue";
 
 const discoveryStore = useDiscoveryStore();

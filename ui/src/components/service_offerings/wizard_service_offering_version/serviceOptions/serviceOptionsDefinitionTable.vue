@@ -9,14 +9,14 @@
     class="page__table"
     hide-default-body
   >
-    <template #tbody="props">
+    <template #tbody="tbodyProps">
       <draggable
         :list="serviceOptionCategory.serviceOptions"
         tag="tbody"
         group="a"
       >
         <tr
-          v-for="(serviceOption, index) in props.items"
+          v-for="(serviceOption, index) in tbodyProps.items"
           :key="index"
         >
           <td>
@@ -32,7 +32,7 @@
             <Field
               v-slot="{ field, errors }"
               v-model="serviceOption.name"
-              :name="serviceOption.key + '_DisplayName_'"
+              :name="serviceOptionFieldName(serviceOption, '_DisplayName_')"
               :rules="required"
             >
               <v-text-field
@@ -46,7 +46,7 @@
             <Field
               v-slot="{ field, errors }"
               v-model="serviceOption.description"
-              :name="serviceOption.key + '_Desc'"
+              :name="serviceOptionFieldName(serviceOption, '_Desc')"
               :rules="required"
             >
               <v-text-field
@@ -68,6 +68,7 @@
                     :disabled="serviceOption.required &&
                       serviceOption.valueType !== 'AAS_SM_TEMPLATE'"
                     :definition-mode="true"
+                    @update:service-option="Object.assign(serviceOption, $event)"
                   />
                 </div>
               </template>
@@ -82,7 +83,7 @@
                 serviceOption.optionType === 'VOLUME' ||
                   serviceOption.optionType === 'PORT_MAPPING'
               "
-              @update:modelValue="
+              @update:model-value="
                 onValueTypeChanged(serviceOption, serviceOption.valueType)
               "
             />
@@ -132,6 +133,7 @@ import {VueDraggableNext} from 'vue-draggable-next'
 import ServiceOptionValue from "@/components/service_offerings/ServiceOptionValue.vue";
 import {Field} from "vee-validate";
 import * as yup from 'yup';
+import {serviceOptionFieldName} from "@/components/service_offerings/wizard_service_offering_version/listEditors";
 
 export default {
   name: "ServiceOptionsDefinitionTable",
@@ -184,6 +186,7 @@ export default {
     };
   },
   methods: {
+    serviceOptionFieldName,
     onServiceOptionRequiredChanged(serviceOption) {
       if (serviceOption.required) {
         serviceOption.editable = true;

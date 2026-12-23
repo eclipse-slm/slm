@@ -1,23 +1,22 @@
 <template>
   <confirm-dialog
-      :show="active"
-      title="Onboarding"
-      cancel-button-label="Cancel"
-      confirm-button-label="Add"
-      width="35%"
-      @canceled="closeDialog"
-      @confirmed="onConfirmButtonClicked"
+    :show="active"
+    title="Onboarding"
+    cancel-button-label="Cancel"
+    confirm-button-label="Add"
+    width="35%"
+    @canceled="closeDialog"
+    @confirmed="onConfirmButtonClicked"
   >
     <template #content>
       <v-container>
-      Do you want to onboard the following discovered devices?
-      <v-data-table
+        Do you want to onboard the following discovered devices?
+        <v-data-table
           :headers="tableHeaders"
           :items="discoveredResources"
           hide-default-footer
           items-per-page="-1"
-      >
-      </v-data-table>
+        />
       </v-container>
     </template>
   </confirm-dialog>

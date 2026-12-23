@@ -2,24 +2,30 @@ package org.eclipse.slm.resource_management.features.capabilities;
 
 import com.c4_soft.springaddons.security.oauth2.test.annotations.OpenIdClaims;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.WithMockJwtAuth;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.common.model.DeploymentType;
+import org.eclipse.slm.resource_management.common.exceptions.InvalidActionDefinitionException;
 import org.assertj.core.api.Assertions;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterMemberType;
+import org.eclipse.slm.resource_management.features.capabilities.dto.DeploymentCapabilityDTOApi;
+import org.eclipse.slm.resource_management.features.capabilities.gitimport.CapabilityGitImportRequest;
+import org.eclipse.slm.resource_management.features.capabilities.gitimport.CapabilityGitImporter;
+import org.eclipse.slm.resource_management.features.capabilities.gitimport.CapabilityImportException;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityFilter;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityType;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.junit.jupiter.api.*;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
@@ -44,9 +50,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
             RestTemplate.class
     }
 )
-@ComponentScan(basePackages = {
-    "org.eclipse.slm.common.consul.client",
-})
 @AutoConfigureMockMvc(addFilters = false)
 @WithMockJwtAuth(
     claims = @OpenIdClaims(
@@ -73,16 +76,19 @@ public class CapabilityRestControllerTest {
     private static DeploymentCapability dockerDeploymentCapability;
     private static DeploymentCapability dockerSwarmDeploymentCapability;
 
-    @MockBean
+    @MockitoBean
     private CapabilitiesManager capabilitiesManager;
+
+    @MockitoBean
+    private CapabilityGitImporter capabilityGitImporter;
     //endregion
 
     //region Functions
-    private String getMultiHostDeploymentCapabilityDTOAsJsonString() throws JsonProcessingException {
+    private String getClusterDeploymentCapabilityDTOAsJsonString() throws JacksonException {
         return objectMapper.writeValueAsString(dockerSwarmDeploymentCapability);
     }
 
-    private String getSingleHostDeploymentCapabilityDTOAsJsonString() throws JsonProcessingException {
+    private String getDeviceDeploymentCapabilityDTOAsJsonString() throws JacksonException {
         return objectMapper.writeValueAsString(dockerDeploymentCapability);
     }
     //endregion
@@ -104,17 +110,17 @@ public class CapabilityRestControllerTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
-        var dockerDeploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker.git";
+        // Set capability actions
+        var dockerDeploymentCapabilityRepo = "https://github.com/eclipse-slm/slm-dc-docker.git";
         var dockerDeploymentCapabilityBranch = "1.0.0";
         dockerDeploymentCapability.getActions()
-                .put(ActionType.INSTALL, new AwxAction(dockerDeploymentCapabilityRepo, dockerDeploymentCapabilityBranch, "install.yml"));
+                .put(ActionType.INSTALL, new AnsibleAction(dockerDeploymentCapabilityRepo, dockerDeploymentCapabilityBranch, "install.yml"));
         dockerDeploymentCapability.getActions()
-                .put(ActionType.UNINSTALL, new AwxAction(dockerDeploymentCapabilityRepo, dockerDeploymentCapabilityBranch, "uninstall.yml"));
+                .put(ActionType.UNINSTALL, new AnsibleAction(dockerDeploymentCapabilityRepo, dockerDeploymentCapabilityBranch, "uninstall.yml"));
         dockerDeploymentCapability.getActions()
-                .put(ActionType.DEPLOY, new AwxAction(dockerDeploymentCapabilityRepo, dockerDeploymentCapabilityBranch, "deploy.yml"));
+                .put(ActionType.DEPLOY, new AnsibleAction(dockerDeploymentCapabilityRepo, dockerDeploymentCapabilityBranch, "deploy.yml"));
         dockerDeploymentCapability.getActions()
-                .put(ActionType.UNDEPLOY, new AwxAction(dockerDeploymentCapabilityRepo, dockerDeploymentCapabilityBranch, "undeploy.yml"));
+                .put(ActionType.UNDEPLOY, new AnsibleAction(dockerDeploymentCapabilityRepo, dockerDeploymentCapabilityBranch, "undeploy.yml"));
         //endregion
 
         //region Create Java Object of Docker Swarm DeploymentCapability:
@@ -133,21 +139,21 @@ public class CapabilityRestControllerTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
-        var dockerSwarmDeploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git";
+        // Set capability actions
+        var dockerSwarmDeploymentCapabilityRepo = "https://github.com/eclipse-slm/slm-dc-docker-swarm.git";
         var dockerSwarmDeploymentCapabilityBranch = "1.0.0";
         dockerSwarmDeploymentCapability.getActions().put(ActionType.INSTALL,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "install.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "install.yml"));
         dockerSwarmDeploymentCapability.getActions().put(ActionType.UNINSTALL,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "uninstall.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "uninstall.yml"));
         dockerSwarmDeploymentCapability.getActions().put(ActionType.DEPLOY,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "deploy.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "deploy.yml"));
         dockerSwarmDeploymentCapability.getActions().put(ActionType.UNDEPLOY,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "undeploy.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "undeploy.yml"));
         dockerSwarmDeploymentCapability.getActions().put(ActionType.SCALE_UP,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaleup.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaleup.yml"));
         dockerSwarmDeploymentCapability.getActions().put(ActionType.SCALE_DOWN,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaledown.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaledown.yml"));
 
         // Set Cluster Member Types:
         dockerSwarmDeploymentCapability.setClusterMemberTypes(Arrays.asList(
@@ -155,6 +161,19 @@ public class CapabilityRestControllerTest {
                 new ClusterMemberType("Worker","docker_worker", 1, true)
         ));
         //endregion
+    }
+
+    @Test
+    @DisplayName("Create capability with invalid action returns 400 (POST " + BASE_PATH + ")")
+    public void createCapabilityWithInvalidActionReturnsBadRequest() throws Exception {
+        Mockito.doThrow(new InvalidActionDefinitionException("Invalid INSTALL action: playbook must not be blank"))
+                .when(capabilitiesManager).addCapability(any());
+
+        mockMvc.perform(
+                        post(BASE_PATH)
+                                .content(getDeviceDeploymentCapabilityDTOAsJsonString())
+                                .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
     }
 
     @Nested
@@ -188,9 +207,9 @@ public class CapabilityRestControllerTest {
 
         @Nested
         @Order(10)
-        @DisplayName("Single Host Deployment Capability")
+        @DisplayName("Device Deployment Capability")
         @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-        public class testSingleHostDeploymentCapability {
+        public class testDeviceDeploymentCapability {
             @Test
             @Order(10)
             @DisplayName("Get Capabilities and expect empty list (GET " + BASE_PATH + ")")
@@ -208,11 +227,11 @@ public class CapabilityRestControllerTest {
 
             @Test
             @Order(20)
-            @DisplayName("Create Single Host Deployment Capability (POST " + BASE_PATH + ")")
-            public void createSingleHostDeploymentCapability() throws Exception {
+            @DisplayName("Create Device Deployment Capability (POST " + BASE_PATH + ")")
+            public void createDeviceDeploymentCapability() throws Exception {
                 mockMvc.perform(
                                 post(BASE_PATH)
-                                        .content( getSingleHostDeploymentCapabilityDTOAsJsonString() )
+                                        .content( getDeviceDeploymentCapabilityDTOAsJsonString() )
                                         .contentType(MediaType.APPLICATION_JSON))
                         .andExpect(status().isCreated())
                         .andDo(MockMvcResultHandlers.print());
@@ -221,7 +240,7 @@ public class CapabilityRestControllerTest {
             @Test
             @Order(30)
             @DisplayName("Get Capabilities and expect list with size == 1 (GET " + BASE_PATH + ")")
-            public void getCapabilitiesAndExpectSingleHostDeploymentCapability(@Value("${:1}") int expectedSize) throws Exception {
+            public void getCapabilitiesAndExpectDeviceDeploymentCapability(@Value("${:1}") int expectedSize) throws Exception {
                 Mockito
                         .when(capabilitiesManager.getCapabilities(any(Optional.of(new CapabilityFilter.Builder().build()).getClass())))
                         .thenReturn(Arrays.asList(dockerDeploymentCapability));
@@ -236,8 +255,8 @@ public class CapabilityRestControllerTest {
 
             @Test
             @Order(40)
-            @DisplayName("Delete Single Host Deployment Capability (DELETE " + BASE_PATH + "/{capabilityId})")
-            public void deleteSingleHostDeploymentCapability() throws Exception {
+            @DisplayName("Delete Device Deployment Capability (DELETE " + BASE_PATH + "/{capabilityId})")
+            public void deleteDeviceDeploymentCapability() throws Exception {
                 Mockito
                         .when(capabilitiesManager.deleteCapability(dockerDeploymentCapability.getId()))
                         .thenReturn(true);
@@ -252,9 +271,9 @@ public class CapabilityRestControllerTest {
 
         @Nested
         @Order(20)
-        @DisplayName("Multi Host Deployment Capability")
+        @DisplayName("Cluster Deployment Capability")
         @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-        public class testMultiHostDeploymentCapability {
+        public class testClusterDeploymentCapability {
             @Test
             @Order(10)
             @DisplayName("Get Capabilities and expect empty list (GET " + BASE_PATH + ")")
@@ -272,11 +291,11 @@ public class CapabilityRestControllerTest {
 
             @Test
             @Order(20)
-            @DisplayName("Create Multi Host Deployment Capability (POST " + BASE_PATH + ")")
+            @DisplayName("Create Cluster Deployment Capability (POST " + BASE_PATH + ")")
             public void createClusterCapability() throws Exception {
                 mockMvc.perform(
                                 post(BASE_PATH)
-                                        .content( getMultiHostDeploymentCapabilityDTOAsJsonString() )
+                                        .content( getClusterDeploymentCapabilityDTOAsJsonString() )
                                         .contentType(MediaType.APPLICATION_JSON))
                         .andExpect(status().isCreated())
                         .andDo(MockMvcResultHandlers.print());
@@ -285,7 +304,7 @@ public class CapabilityRestControllerTest {
             @Test
             @Order(30)
             @DisplayName("Get Capabilities and expect list with size == 1 (GET " + BASE_PATH + ")")
-            public void getCapabilitiesAndExpectMultiHostDeploymentCapability(@Value("${:1}") int expectedSize) throws Exception {
+            public void getCapabilitiesAndExpectClusterDeploymentCapability(@Value("${:1}") int expectedSize) throws Exception {
                 Mockito
                         .when(capabilitiesManager.getCapabilities(any(Optional.of(new CapabilityFilter.Builder().build()).getClass())))
                         .thenReturn(Arrays.asList(dockerSwarmDeploymentCapability));
@@ -300,8 +319,8 @@ public class CapabilityRestControllerTest {
 
             @Test
             @Order(40)
-            @DisplayName("Delete Multi Host Deployment Capability (DELETE " + BASE_PATH + "/{capabilityId})")
-            public void deleteMultiHostDeploymentCapability() throws Exception {
+            @DisplayName("Delete Cluster Deployment Capability (DELETE " + BASE_PATH + "/{capabilityId})")
+            public void deleteClusterDeploymentCapability() throws Exception {
                 Mockito
                         .when(capabilitiesManager.deleteCapability(dockerSwarmDeploymentCapability.getId()))
                         .thenReturn(true);
@@ -312,6 +331,45 @@ public class CapabilityRestControllerTest {
                         .andExpect(status().isOk())
                         .andDo(MockMvcResultHandlers.print());
             }
+        }
+    }
+
+    @Nested
+    @Order(30)
+    @DisplayName("Import Capability From Git")
+    public class testImportCapabilityFromGit {
+        private static final String IMPORT_PATH = BASE_PATH + "/import-from-git";
+        private static final String REQUEST_BODY =
+                "{\"repositoryUrl\":\"https://example.org/r.git\",\"branch\":\"main\",\"filePath\":\"capability.json\"}";
+
+        @Test
+        @DisplayName("Import returns the parsed capability (POST " + IMPORT_PATH + ")")
+        public void importFromGitReturnsCapability() throws Exception {
+            var imported = new DeploymentCapabilityDTOApi();
+            imported.setName("Docker");
+            Mockito.when(capabilityGitImporter.importCapability(any())).thenReturn(imported);
+
+            mockMvc.perform(post(IMPORT_PATH).with(csrf())
+                            .content(REQUEST_BODY)
+                            .contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.name").value("Docker"))
+                    .andExpect(jsonPath("$.capabilityClass").value("DeploymentCapability"));
+
+            Mockito.verify(capabilityGitImporter).importCapability(
+                    new CapabilityGitImportRequest("https://example.org/r.git", "main", "capability.json"));
+        }
+
+        @Test
+        @DisplayName("Import errors keep their HTTP status (POST " + IMPORT_PATH + ")")
+        public void importFromGitPropagatesStatus() throws Exception {
+            Mockito.when(capabilityGitImporter.importCapability(any()))
+                    .thenThrow(new CapabilityImportException(HttpStatus.NOT_FOUND, "File 'x' not found"));
+
+            mockMvc.perform(post(IMPORT_PATH).with(csrf())
+                            .content(REQUEST_BODY)
+                            .contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isNotFound());
         }
     }
 }

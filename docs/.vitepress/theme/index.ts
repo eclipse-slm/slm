@@ -3,6 +3,8 @@ import DefaultTheme from 'vitepress/theme';
 import { enhanceAppWithTabs } from 'vitepress-plugin-tabs/client';
 import versions from '../components/versions.vue';
 import Layout from "./Layout.vue";
+import SlmLanding from './components/SlmLanding.vue';
+import './custom.css';
 
 export default <Theme>{
     extends: DefaultTheme,
@@ -10,40 +12,33 @@ export default <Theme>{
     enhanceApp({ app }) {
         enhanceAppWithTabs(app);
         app.component('versions', versions);
+        app.component('SlmLanding', SlmLanding);
         // https://vuejs.org/api/application.html#app-config-globalproperties
         app.config.globalProperties.$slm = {
             version: {
                 full: '22.7.0'
             },
             ports: {
-                catalogService: '10000',
                 platformManagement: '9001',
                 notificationService: '9002',
                 informationService: '9003',
                 resourceManagement: '9010',
                 serviceManagement: '9020',
+                ansibleService: '9030',
                 vault: '8200'
             },
             basePaths: {
-                catalogService: '/catalog-service',
                 platformManagement: '/platform-management',
                 notificationService: '/notification-service',
                 informationService: '/information-service',
                 resourceManagement: '/resource-management',
-                serviceManagement: '/service-management'
-            }
-        };
-        app.config.globalProperties.$awx = {
-            version: {
-                full: '22.7.0'
-            },
-            ports: {
-                web: '8013'
+                serviceManagement: '/service-management',
+                ansibleService: '/ansible-service'
             }
         };
         app.config.globalProperties.$consul = {
             version: {
-                full: '1.22.3'
+                full: '2.1.1'
             },
             ports: {
                 http: '8500'
@@ -51,7 +46,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$keycloak = {
             version: {
-                full: '26.4.0'
+                full: '26.8.2'
             },
             ports: {
                 https: '443'
@@ -59,7 +54,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$minio = {
             version: {
-                full: 'RELEASE.2023-12-20T01-00-02Z'
+                full: 'RELEASE.2026-11-12T00-00-00Z'
             },
             ports: {
                 console: '9091',
@@ -68,7 +63,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$prometheus = {
             version: {
-                full: 'v2.43.0'
+                full: 'v3.16.0'
             },
             ports: {
                 http: '9090',
@@ -84,7 +79,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$traefik = {
             version: {
-                full: 'v3.3.4'
+                full: 'v3.8.0'
             },
             ports: {
                 dashboard: '7071'
@@ -92,7 +87,7 @@ export default <Theme>{
         };
         app.config.globalProperties.$vault = {
             version: {
-                full: '1.21.2'
+                full: '2.7.3'
             },
             ports: {
                 http: '8200'
@@ -100,11 +95,11 @@ export default <Theme>{
         };
         app.config.globalProperties.$basyx = {
             version: {
-                discovery: '2.0.0-milestone-07',
-                shell_registry: '2.0.0-milestone-07',
-                sm_registry: '2.0.0-milestone-07',
-                env: '2.0.0-milestone-07',
-                gui: 'v2-251001',
+                discovery: '2.0.0-milestone-17',
+                shell_registry: '2.0.0-milestone-17',
+                sm_registry: '2.0.0-milestone-17',
+                env: '2.0.0-milestone-17',
+                gui: 'v2-261113',
             },
             ports: {
                 discovery: '8084',

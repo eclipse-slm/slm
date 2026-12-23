@@ -22,13 +22,12 @@
       fluid
       tag="section"
     >
-          <user-profile-details
-            :user-id="userId"
-            :user-name="userName"
-            :user-info="userInfo"
-          />
-          <user-credentials/>
-
+      <user-profile-details
+        :user-id="userId"
+        :user-name="userName"
+        :user-info="userInfo"
+      />
+      <user-credentials />
     </v-container>
   </div>
 </template>
@@ -41,6 +40,7 @@ import UserProfileDetails from '@/components/user/UserProfileDetails.vue';
 import UserCredentials from "@/components/user/UserCredentials.vue";
 
 export default {
+  components: {UserCredentials, UserProfileDetails },
     setup(){
       const userStore = useUserStore();
 
@@ -59,6 +59,5 @@ export default {
       userInfo () { return this.userStore.userInfo },
       userRoles () { return this.userStore.userRoles },
      },
-  components: {UserCredentials, UserProfileDetails },
    }
 </script>

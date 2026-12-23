@@ -4,16 +4,28 @@ import {
     ResourceEventNotification,
     ResourceEventType,
     FirmwareUpdateJobEventNotification,
-    DiscoveryJobEventNotification,
     CapabilityJobEventNotification,
-    ServiceInstanceEventNotification, ServiceInstanceEventType
+    ServiceInstanceEventNotification, ServiceInstanceEventType,
+    AasEventNotification, AasEventType, AasElementKind
 } from "@/api/notification-service/client";
 import {useCapabilitiesStore} from "@/stores/capabilitiesStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 
+interface StoredNotification {
+    subCategory?: string,
+    eventType?: string,
+    payload?: Record<string, unknown> | null,
+}
+
 class NotificationTextGenerator {
 
-    static generateLocalizedText(eventNotification: EventNotification, t) {
+    static generateLocalizedText(eventNotification: EventNotification, _t) {
+        // Stored notifications of the notification service (category / subCategory / eventType / payload)
+        const notification = eventNotification as unknown as StoredNotification
+        if (notification.subCategory === 'CLUSTER') {
+            return NotificationTextGenerator.clusterText(notification)
+        }
+
         switch (eventNotification.type) {
 
             case EVENTCLASS.ResourceEvent: {
@@ -45,7 +57,6 @@ class NotificationTextGenerator {
             }
 
             case EVENTCLASS.DiscoveryEvent: {
-                const discoveryEventNotification = eventNotification  as unknown as DiscoveryJobEventNotification;
                 return `Discovery job finished`
             }
 
@@ -71,11 +82,54 @@ class NotificationTextGenerator {
                 }
             }
 
+            case EVENTCLASS.AasEvent: {
+                const aasEventNotification = eventNotification as unknown as AasEventNotification;
+                const resourceDevicesStore = useResourceDevicesStore();
+                const resource = resourceDevicesStore.resourceById(aasEventNotification.resourceId);
+                const resourceName = resource?.hostname ?? aasEventNotification.resourceId;
+                const submodelName = aasEventNotification.submodelIdShort ?? aasEventNotification.submodelId;
+                const action = aasEventNotification.eventType.toLowerCase();
+
+                switch (aasEventNotification.elementKind) {
+                    case AasElementKind.Shell: {
+                        return `AAS of resource '${resourceName}' ${action}`
+                    }
+                    case AasElementKind.Submodel: {
+                        return `Submodel '${submodelName}' of resource '${resourceName}' ${action}`
+                    }
+                    case AasElementKind.SubmodelReference: {
+                        if (aasEventNotification.eventType === AasEventType.Created) {
+                            return `Submodel '${submodelName}' added to resource '${resourceName}'`
+                        }
+                        return `Submodel '${submodelName}' removed from resource '${resourceName}'`
+                    }
+                }
+                break;
+            }
+
             default:
                 return "Message not defined"
         }
 
         return `Unhandled notification event of type '${eventNotification.type}`
+    }
+
+    /** The payload carries clusterId, clusterName and clusterType (resource management). */
+    static clusterText(notification: StoredNotification): string {
+        const payload = notification.payload ?? {}
+        const name = (payload['clusterName'] ?? payload['clusterId'] ?? 'unknown') as string
+        switch (notification.eventType) {
+            case 'CREATED':
+                return `Cluster '${name}' created`
+            case 'DELETED':
+                return `Cluster '${name}' deleted`
+            case 'MODIFIED':
+                return `Cluster '${name}' scaled`
+            case 'FAILED':
+                return `Operation on cluster '${name}' failed`
+            default:
+                return `Cluster '${name}': ${notification.eventType}`
+        }
     }
 }
 

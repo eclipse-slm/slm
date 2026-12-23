@@ -1,0 +1,83 @@
+name: Cleanup Branch Docker Images
+
+on:
+  delete:
+  workflow_dispatch:
+    inputs:
+      branch_ref:
+        description: "Branch ref to cleanup (e.g. feature/my-branch)"
+        required: true
+        type: string
+
+jobs:
+  cleanup:
+    if: |
+      (github.event_name == 'delete' && github.event.ref_type == 'branch' &&
+      (startsWith(github.event.ref, 'feature/') || startsWith(github.event.ref, 'fix/'))) ||
+      (github.event_name == 'workflow_dispatch' &&
+      (startsWith(inputs.branch_ref, 'feature/') || startsWith(inputs.branch_ref, 'fix/')))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            **/pom.xml
+          sparse-checkout-cone-mode: false
+
+      - name: Delete branch Docker images from GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORG: ${{ github.repository_owner }}
+          # passed via env, not interpolated into the script: branch names are user controlled
+          BRANCH_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.branch_ref || github.event.ref }}
+        run: |
+          set -euo pipefail
+          export BRANCH_TAG="${BRANCH_REF//\//-}"
+
+          # The GITHUB_TOKEN cannot list the packages of the organization (HTTP 400), so the packages are derived
+          # from the repository: the images build-core.yml retags and pushes with the branch tag (Maven modules with
+          # docker.image.name). The images of the ansible service and the execution environment base image belong to
+          # eclipse-slm/slm-ansible-service, the former profiler packages (ansible-ee-pr-*) to the capability
+          # repositories; this repository has no access to them.
+          mapfile -t PACKAGES < <(git grep -hoP '(?<=<docker\.image\.name>)[^<]+' -- '*pom.xml' | sort -u)
+
+          echo "Deleting versions tagged '${BRANCH_TAG}' (branch '${BRANCH_REF}') of: ${PACKAGES[*]}"
+          deleted=()
+          kept=()
+          failed=()
+          for pkg in "${PACKAGES[@]}"; do
+            endpoint="/orgs/${ORG}/packages/container/${pkg//\//%2F}/versions"
+            # "<id> <number of tags>" of the versions carrying the branch tag
+            if ! versions=$(gh api --paginate "${endpoint}?per_page=100" \
+                --jq '.[] | select(any(.metadata.container.tags[]; . == env.BRANCH_TAG))
+                      | "\(.id) \(.metadata.container.tags | length)"'); then
+              failed+=("${pkg}: listing the versions failed")
+              continue
+            fi
+            while read -r id tags; do
+              [ -z "${id}" ] && continue
+              # A tag cannot be removed on its own. A version that also carries other tags (e.g. an identical image
+              # pushed as SNAPSHOT) is kept, deleting it would delete those tags as well.
+              if [ "${tags}" -gt 1 ]; then
+                kept+=("${pkg} (version ${id} has other tags)")
+              elif gh api --method DELETE "${endpoint}/${id}" --silent; then
+                deleted+=("${pkg}:${BRANCH_TAG}")
+              else
+                failed+=("${pkg}:${BRANCH_TAG}: delete of version ${id} failed")
+              fi
+            done <<< "${versions}"
+          done
+
+          {
+            echo "## Cleanup of branch images \`${BRANCH_TAG}\`"
+            echo ""
+            echo "Deleted: ${#deleted[@]}, kept: ${#kept[@]}, failed: ${#failed[@]}"
+            for item in "${deleted[@]}"; do echo "- deleted ${item}"; done
+            for item in "${kept[@]}"; do echo "- kept ${item}"; done
+            for item in "${failed[@]}"; do echo "- **failed** ${item}"; done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          [ "${#failed[@]}" -eq 0 ]

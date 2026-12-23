@@ -3,14 +3,13 @@
     v-bind="$attrs"
     class="v-alert--material"
     theme="dark"
-    v-on="$listeners"
   >
     <template
       v-if="$attrs.icon"
       #prepend
     >
       <v-icon
-        class="v-alert__icon elevation-6 bg-white"
+        class="v-alert__icon elevation-5 bg-white"
         theme="light"
         :color="$attrs.color"
       >
@@ -43,14 +42,14 @@
 
 <style lang="sass">
 
-  .v-alert--material
-    margin-top: 32px
+.v-alert--material
+  margin-top: 32px
 
-    .v-alert__icon
-      top: -36px
+  .v-alert__icon
+    top: -36px
 
-    .v-alert__dismissible
-      align-self: flex-start
-      margin: 0 !important
-      padding: 0 !important
+  .v-alert__dismissible
+    align-self: flex-start
+    margin: 0 !important
+    padding: 0 !important
 </style>

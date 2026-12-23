@@ -4,7 +4,7 @@
     v-slot="{ meta, handleSubmit, validate }"
   >
     <div
-      v-for="serviceOptionCategory in serviceOfferingVersion.serviceOptionCategories"
+      v-for="serviceOptionCategory in localVersion.serviceOptionCategories"
       :key="serviceOptionCategory.id"
     >
       <base-material-card color="secondary">
@@ -54,7 +54,7 @@
     <v-row>
       <v-col>
         <v-btn
-          v-if="serviceOfferingVersion.serviceOptionCategories.length > 0"
+          v-if="localVersion.serviceOptionCategories.length > 0"
           color="secondary"
           @click="onNewServiceOptionCategoryClicked"
         >
@@ -93,6 +93,8 @@
 </template>
 
 <script>
+import serviceOfferingVersionStepMixin
+  from '@/components/service_offerings/wizard_service_offering_version/serviceOfferingVersionStepMixin'
 import {serviceOptionMixin} from "@/utils/serviceOptionUtil";
 import serviceOptionsDefinitionTable
   from "@/components/service_offerings/wizard_service_offering_version/serviceOptions/serviceOptionsDefinitionTable";
@@ -104,7 +106,7 @@ export default {
     serviceOptionsDefinitionTable,
     ValidationForm
   },
-  mixins: [serviceOptionMixin],
+  mixins: [serviceOptionMixin, serviceOfferingVersionStepMixin],
   props: {
     editMode: {
       type: Boolean,
@@ -115,6 +117,7 @@ export default {
       default: null
     },
   },
+  emits: ['step-canceled', 'step-completed', 'update:serviceOfferingVersion'],
   data() {
     return {
       stepNumber: 3,
@@ -122,23 +125,23 @@ export default {
   },
   methods: {
     onNewServiceOptionCategoryClicked() {
-      this.serviceOfferingVersion.serviceOptionCategories.push({
-        id: this.serviceOfferingVersion.serviceOptionCategories.length + 1,
+      this.localVersion.serviceOptionCategories.push({
+        id: this.localVersion.serviceOptionCategories.length + 1,
         name: "New Service Option Category",
         serviceOptions: [],
       });
     },
     onServiceOptionCategoryDeleteClicked(serviceOptionCategoryId) {
       const clickedCategoryIndex =
-        this.serviceOfferingVersion.serviceOptionCategories.findIndex(
+        this.localVersion.serviceOptionCategories.findIndex(
           (item) => item.id === serviceOptionCategoryId
         );
       if (
-        this.serviceOfferingVersion.serviceOptionCategories[
+        this.localVersion.serviceOptionCategories[
           clickedCategoryIndex
         ].serviceOptions?.length === 0
       ) {
-        this.serviceOfferingVersion.serviceOptionCategories.splice(
+        this.localVersion.serviceOptionCategories.splice(
           clickedCategoryIndex,
           1
         );
@@ -150,12 +153,12 @@ export default {
     },
     onMoveServiceOptionCategoryUpClicked(serviceOptionCategoryId) {
       const clickedCategoryIndex =
-        this.serviceOfferingVersion.serviceOptionCategories.findIndex(
+        this.localVersion.serviceOptionCategories.findIndex(
           (item) => item.id === serviceOptionCategoryId
         );
       if (clickedCategoryIndex > 0) {
         this.swap(
-          this.serviceOfferingVersion.serviceOptionCategories,
+          this.localVersion.serviceOptionCategories,
           clickedCategoryIndex,
           clickedCategoryIndex - 1
         );
@@ -164,15 +167,15 @@ export default {
     },
     onMoveServiceOptionCategoryDownClicked(serviceOptionCategoryId) {
       const clickedCategoryIndex =
-        this.serviceOfferingVersion.serviceOptionCategories.findIndex(
+        this.localVersion.serviceOptionCategories.findIndex(
           (item) => item.id === serviceOptionCategoryId
         );
       if (
         clickedCategoryIndex <
-        this.serviceOfferingVersion.serviceOptionCategories.length - 1
+        this.localVersion.serviceOptionCategories.length - 1
       ) {
         this.swap(
-          this.serviceOfferingVersion.serviceOptionCategories,
+          this.localVersion.serviceOptionCategories,
           clickedCategoryIndex,
           clickedCategoryIndex + 1
         );
@@ -186,6 +189,7 @@ export default {
       input[indexB] = temp;
     },
     emitStepCompleted() {
+      this.emitVersionUpdate()
       this.$emit("step-completed", this.stepNumber);
     },
   },

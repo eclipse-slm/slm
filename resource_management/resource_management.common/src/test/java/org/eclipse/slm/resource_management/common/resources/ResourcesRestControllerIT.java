@@ -1,24 +1,25 @@
 package org.eclipse.slm.resource_management.common.resources;
 
+import tools.jackson.databind.json.JsonMapper;
 import com.c4_soft.springaddons.security.oauth2.test.annotations.WithJwt;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import org.assertj.core.api.Assertions;
-import org.eclipse.slm.common.consul.client.ConsulAclClient;
-import org.eclipse.slm.common.consul.client.ConsulNodesClient;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
+import org.eclipse.slm.common.access.UserContext;
+import org.eclipse.slm.resource_management.common.exceptions.ResourceDefinitionException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.common.resource_types.ResourceTypesManager;
 import org.eclipse.slm.resource_management.common.test_utils.AuthorizationHeaderRequestFactory;
-import org.eclipse.slm.resource_management.common.test_utils.TestUtils;
 import org.junit.jupiter.api.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.cloud.contract.wiremock.AutoConfigureWireMock;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.wiremock.spring.ConfigureWireMock;
+import org.wiremock.spring.EnableWireMock;
+import org.wiremock.spring.InjectWireMock;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
@@ -30,6 +31,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -40,14 +43,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         ResourcesRestController.class,
         AuthorizationHeaderRequestFactory.class,
         ResourcesRestControllerITHelper.class,
-        ConsulNodesClient.class,
-        ConsulAclClient.class,
-        RestTemplate.class,
-        TestUtils.class
+        RestTemplate.class
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-@AutoConfigureWireMock(port = 34567)
+@EnableWireMock(@ConfigureWireMock(port = 34567))
 public class ResourcesRestControllerIT {
 
     private final static Logger LOG = LoggerFactory.getLogger(ResourcesRestControllerIT.class);
@@ -58,34 +58,51 @@ public class ResourcesRestControllerIT {
     @Autowired
     private ResourcesRestController controller;
 
-    @Autowired
+    @InjectWireMock
     private WireMockServer wireMockServer;
-
-    @Autowired
-    private TestUtils testUtils;
 
     @Autowired
     private ResourcesRestControllerITHelper resourcesRestControllerITHelper;
 
-    @MockBean
+    @MockitoBean
     private ResourcesManager resourcesManager;
-    @MockBean
+    @MockitoBean
     private ResourceTypesManager resourceTypesManager;
-    @MockBean
-    private ConsulNodesClient consulNodesClient;
-    @MockBean
-    private ConsulAclClient consulAclClient;
-
-    @BeforeEach
-    public void beforeEach() throws ConsulLoginFailedException {
-        this.testUtils.cleanConsul();
-        // Mock configuration
-    }
+    @MockitoBean
+    private org.eclipse.slm.resource_management.common.aas.ResourceAccess resourceAccess;
 
     @AfterEach
-    public void afterEach() throws ConsulLoginFailedException {
+    public void afterEach() {
         this.wireMockServer.resetAll();
-        this.testUtils.cleanConsul();
+    }
+
+    @Test
+    @DisplayName("Access check returns the readable resources and rejects too many ids")
+    public void accessCheck() throws Exception {
+        var readable = java.util.UUID.randomUUID();
+        var other = java.util.UUID.randomUUID();
+        org.mockito.Mockito.when(resourceAccess.readableForAas(java.util.List.of(readable, other)))
+                .thenReturn(java.util.Set.of(readable));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/resources/access-checks")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt())
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"resourceIds\":[\"" + readable + "\",\"" + other + "\"]}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.readable[0]").value(readable.toString()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.readable.length()").value(1));
+
+        var tooMany = new StringBuilder("{\"resourceIds\":[");
+        for (int i = 0; i <= org.eclipse.slm.resource_management.common.resources.ResourceAccessCheckRequest.MAX_RESOURCE_IDS; i++) {
+            tooMany.append(i == 0 ? "" : ",").append('"').append(java.util.UUID.randomUUID()).append('"');
+        }
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/resources/access-checks")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt())
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content(tooMany.append("]}").toString()))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
     }
 
     @Test
@@ -104,7 +121,7 @@ public class ResourcesRestControllerIT {
             var resourceId = UUID.randomUUID();
             var path = ResourcesRestApiConfig.BASE_PATH + "/" + resourceId;
 
-            when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), anyString()))
+            when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), any(UserContext.class)))
                     .thenThrow(new ResourceNotFoundException(resourceId));
 
             mockMvc.perform(
@@ -119,7 +136,7 @@ public class ResourcesRestControllerIT {
             var resourceId = UUID.randomUUID();
             var path = ResourcesRestApiConfig.BASE_PATH + "/" + resourceId;
 
-            when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), anyString()))
+            when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), any(UserContext.class)))
                     .thenThrow(new ResourceNotFoundException(resourceId));
 
             mockMvc.perform(
@@ -133,7 +150,7 @@ public class ResourcesRestControllerIT {
         @WithJwt("default_user.json")
         public void resourceExists() throws Exception {
             var testResource = ResourcesRestControllerITHelper.getTestResource();
-            when(resourcesManager.getResourceByIdOrThrow(eq(testResource.getId()), anyString()))
+            when(resourcesManager.getResourceByIdOrThrow(eq(testResource.getId()), any(UserContext.class)))
                     .thenReturn(testResource);
 
             var receivedResource = resourcesRestControllerITHelper.getResource(testResource.getId());
@@ -153,7 +170,7 @@ public class ResourcesRestControllerIT {
             var resourceId = UUID.randomUUID();
             var path = ResourcesRestApiConfig.BASE_PATH;
 
-            when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), anyString()))
+            when(resourcesManager.getResourceByIdOrThrow(eq(resourceId), any(UserContext.class)))
                     .thenThrow(new ResourceNotFoundException(resourceId));
 
             mockMvc.perform(
@@ -176,7 +193,7 @@ public class ResourcesRestControllerIT {
         public void twoResourcesPresent() throws Exception {
             var testResource1 = ResourcesRestControllerITHelper.getTestResource();
             var testResource2 = ResourcesRestControllerITHelper.getTestResource();
-            when(resourcesManager.getResources(anyString()))
+            when(resourcesManager.getResources(any(UserContext.class)))
                     .thenReturn(List.of(testResource1, testResource2));
 
             var resources = resourcesRestControllerITHelper.getResources();
@@ -214,7 +231,7 @@ public class ResourcesRestControllerIT {
 
         @Test
         @DisplayName("Add new resource")
-        @WithJwt("default_user.json")
+        @WithJwt("user_in_test_group.json")
         public void addNewResource() throws Exception {
             var testResource = ResourcesRestControllerITHelper.getTestResource();
             var path = ResourcesRestApiConfig.BASE_PATH;
@@ -224,7 +241,7 @@ public class ResourcesRestControllerIT {
                     null,
                     "/test/group"
             );
-            var objectMapper = new ObjectMapper();
+            var objectMapper = JsonMapper.builder().build();
             var jsonBody = objectMapper.writeValueAsString(resourceCreateRequest);
 
             mockMvc.perform(
@@ -234,6 +251,30 @@ public class ResourcesRestControllerIT {
                                     .content(jsonBody))
                     .andExpect(status().isCreated())
                     .andReturn().getResponse();
+        }
+
+        @Test
+        @DisplayName("Add new resource with invalid definition")
+        @WithJwt("user_in_test_group.json")
+        public void addNewResourceWithInvalidDefinition() throws Exception {
+            var testResource = ResourcesRestControllerITHelper.getTestResource();
+            var path = ResourcesRestApiConfig.BASE_PATH;
+            var jsonBody = new ObjectMapper().writeValueAsString(new CreateResourceRequest(
+                    testResource.getHostname(),
+                    testResource.getIp(),
+                    null,
+                    "/test/group"
+            ));
+            when(resourcesManager.createResource(any(), any(), any(), any(), any(), any(), any(), any()))
+                    .thenThrow(new ResourceDefinitionException("Digital nameplate (digitalNameplateV3) of resource cannot be null"));
+
+            mockMvc.perform(
+                            post(path)
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(jsonBody))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(result -> assertTrue(result.getResolvedException() instanceof ResourceDefinitionException));
         }
     }
 
@@ -255,8 +296,30 @@ public class ResourcesRestControllerIT {
         }
 
         @Test
-        @DisplayName("Add existing resource")
+        @DisplayName("Add existing resource for a group the user is not a member of")
         @WithJwt("default_user.json")
+        public void addExistingResourceForForeignGroup() throws Exception {
+            var testResource = ResourcesRestControllerITHelper.getTestResource();
+            var path = ResourcesRestApiConfig.BASE_PATH + "/" + testResource.getId();
+            var resourceCreateRequest = new CreateResourceRequest(
+                    testResource.getHostname(),
+                    testResource.getIp(),
+                    null,
+                    "/test/group"
+            );
+            var jsonBody = JsonMapper.builder().build().writeValueAsString(resourceCreateRequest);
+
+            mockMvc.perform(
+                            put(path).with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(jsonBody))
+                    .andExpect(status().isForbidden());
+            verifyNoInteractions(resourcesManager);
+        }
+
+        @Test
+        @DisplayName("Add existing resource")
+        @WithJwt("user_in_test_group.json")
         public void addExistingResource() throws Exception {
             var testResource = ResourcesRestControllerITHelper.getTestResource();
             var path = ResourcesRestApiConfig.BASE_PATH + "/" + testResource.getId();
@@ -266,7 +329,7 @@ public class ResourcesRestControllerIT {
                     null,
                     "/test/group"
             );
-            var objectMapper = new ObjectMapper();
+            var objectMapper = JsonMapper.builder().build();
             var jsonBody = objectMapper.writeValueAsString(resourceCreateRequest);
 
             mockMvc.perform(
@@ -302,7 +365,7 @@ public class ResourcesRestControllerIT {
             var resourceId = UUID.randomUUID();
             var path = ResourcesRestApiConfig.BASE_PATH + "/" + resourceId;
             doThrow(new ResourceNotFoundException(resourceId))
-                    .when(resourcesManager).deleteResource(eq(resourceId), anyString());
+                    .when(resourcesManager).deleteResource(eq(resourceId), any(UserContext.class));
 
             mockMvc.perform(
                             delete(path).with(csrf()))
@@ -315,7 +378,7 @@ public class ResourcesRestControllerIT {
         @WithJwt("default_user.json")
         public void resourceExists() throws Exception {
             var testResource = ResourcesRestControllerITHelper.getTestResource();
-            when(resourcesManager.getResources(anyString()))
+            when(resourcesManager.getResources(any(UserContext.class)))
                     .thenReturn(List.of(testResource));
 
             var path = ResourcesRestApiConfig.BASE_PATH + "/" + testResource.getId();
@@ -325,7 +388,7 @@ public class ResourcesRestControllerIT {
 
             verify(resourcesManager).deleteResource(
                     eq(testResource.getId()),
-                    anyString()
+                    any(UserContext.class)
             );
         }
     }

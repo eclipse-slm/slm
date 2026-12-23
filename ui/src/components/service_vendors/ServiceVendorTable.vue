@@ -28,27 +28,7 @@
         @click:row="onRowClick"
       >
         <template #item.actions="{ item }">
-          <v-btn
-            class="ma-1"
-            size="small"
-            color="info"
-            @click="onEditServiceVendorClicked(item)"
-          >
-            <v-icon>
-              mdi-pencil
-            </v-icon>
-          </v-btn>
-
-          <v-btn
-            class="ma-1"
-            size="small"
-            color="error"
-            @click="onDeleteServiceVendorClicked(item)"
-          >
-            <v-icon>
-              mdi-delete
-            </v-icon>
-          </v-btn>
+          <RowActionsMenu :items="rowActions(item)" />
         </template>
       </v-data-table>
       <v-divider />
@@ -72,6 +52,7 @@
 
 <script>
 
+import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
 import ServiceVendorCreateOrEditDialog from '@/components/service_vendors/ServiceVendorCreateOrEditDialog'
 import OverviewHeading from "@/components/base/OverviewHeading.vue";
 import NoItemAvailableNote from "@/components/base/NoItemAvailableNote.vue";
@@ -80,7 +61,8 @@ import ServiceManagementClient from "@/api/service-management/service-management
 
 export default {
     name: 'ServiceVendorTable',
-    components: {NoItemAvailableNote, OverviewHeading, ServiceVendorCreateOrEditDialog },
+    components: {RowActionsMenu, NoItemAvailableNote, OverviewHeading, ServiceVendorCreateOrEditDialog },
+    emits: ['serviceVendorClicked'],
     setup(){
       const servicesOfferingsStore = useServiceOfferingsStore();
       return {servicesOfferingsStore};
@@ -101,7 +83,7 @@ export default {
           { title: 'Name', key: 'name', sortable: true },
           { title: 'Description', key: 'description',  sortable: false },
           { title: 'Id', key: 'id', sortable: true },
-          { title: 'Actions', key: 'actions', sortable: false },
+          { title: 'Actions', key: 'actions', sortable: false, align: 'center' },
         ]
       },
     },
@@ -109,6 +91,12 @@ export default {
       this.servicesOfferingsStore.getServiceVendors();
     },
     methods: {
+      rowActions (item) {
+        return [
+          { key: 'edit', title: 'Edit', icon: 'mdi-pencil', onClick: () => this.onEditServiceVendorClicked(item) },
+          { key: 'delete', title: 'Delete', icon: 'mdi-delete', color: 'error', onClick: () => this.onDeleteServiceVendorClicked(item) },
+        ]
+      },
       onEditServiceVendorClicked (serviceVendor) {
         this.selectedServiceVendor = serviceVendor
         this.editServiceVendor = true
@@ -118,7 +106,7 @@ export default {
         this.selectedServiceVendor = null
         this.editServiceVendor = false
         ServiceManagementClient.serviceVendorsApi.deleteServiceVendor(serviceVendor.id).then(
-          response => {
+          () => {
             this.$toast.info('Service vendor successfully deleted')
             this.servicesOfferingsStore.getServiceVendors();
           })

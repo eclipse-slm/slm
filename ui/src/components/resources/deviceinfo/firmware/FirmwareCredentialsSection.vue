@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useToast } from "vue-toast-notification";
+import { useToast } from "@/utils/toast";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
@@ -147,7 +147,7 @@ async function handleCredentialSubmission() {
         }],
         fullPathOwnerGroupId: userStore.fullPathUserGroupId
       } as CredentialCreateRequest;
-      const response = await PlatformManagementClient.credentialsApi.createOrUpdateCredential(credentialId, credentialCreateRequest);
+      await PlatformManagementClient.credentialsApi.createOrUpdateCredential(credentialId, credentialCreateRequest);
       await assignFirmwareUpdateCredential(credentialId);
     }
     $toast.success("Credential for firmware update successfully added.");
@@ -180,12 +180,14 @@ function openCredentialDialog() {
         <div v-if="firmwareCredentials.length === 0">
           No credentials defined for firmware updates
           <v-btn
-            small
+            size="small"
             color="secondary"
             class="ml-2"
             @click="openCredentialDialog"
           >
-            <v-icon color="white">mdi-plus</v-icon>
+            <v-icon color="white">
+              mdi-plus
+            </v-icon>
           </v-btn>
         </div>
         <div v-else>
@@ -195,7 +197,9 @@ function openCredentialDialog() {
               color="secondary"
               @click.stop="requestDeleteCredential(firstFirmwareCredential.id)"
             >
-              <v-icon color="white">mdi-delete</v-icon>
+              <v-icon color="white">
+                mdi-delete
+              </v-icon>
             </v-btn>
           </div>
           <div class="mt-2">
@@ -212,9 +216,9 @@ function openCredentialDialog() {
     confirm-button-label="Add"
     cancel-button-label="Cancel"
     :confirm-loading="submittingCredential"
+    :width="'30%'"
     @confirmed="handleCredentialSubmission"
     @canceled="showCredentialDialog = false"
-    :width="'30%'"
   >
     <template #content>
       <CredentialForm
@@ -237,7 +241,9 @@ function openCredentialDialog() {
   >
     <template #content>
       <div>
-        <div class="mb-4">Do you want to remove this credential for firmware update?</div>
+        <div class="mb-4">
+          Do you want to remove this credential for firmware update?
+        </div>
         <v-checkbox
           v-model="deleteCredentialIfOrphaned"
           label="Delete credential if it becomes orphaned"

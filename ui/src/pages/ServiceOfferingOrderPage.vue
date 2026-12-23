@@ -11,7 +11,7 @@ import { storeToRefs } from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import * as yup from "yup";
 import ServiceOptionValue from "@/components/service_offerings/ServiceOptionValue.vue";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 
 const route = useRoute();
 const required = yup.string().required();
@@ -101,10 +101,10 @@ onMounted(() => {
         apiState.value.matchingResources = ApiState.LOADED;
 
         if (response.data.length > 0) {
-          let matchingNodeResources = response.data.filter(matchingResource => !matchingResource.isCluster);
+          const matchingNodeResources = response.data.filter(matchingResource => !matchingResource.isCluster);
           matchingResources.value.push(...matchingNodeResources);
 
-          let matchingClusterResources = response.data.filter(matchingResource => matchingResource.isCluster);
+          const matchingClusterResources = response.data.filter(matchingResource => matchingResource.isCluster);
           matchingResources.value.push(...matchingClusterResources);
 
           selectedResourceId.value = matchingResources.value.filter(obj => obj.hasOwnProperty('resourceId'))[0].resourceId;
@@ -181,24 +181,24 @@ onMounted(() => {
                     >
                       <template #selection="{ item, props }">
                         <v-list-item-title v-bind="props">
-                          <div v-if="item.raw.isCluster">
-                            Cluster <strong>{{ clusterById(item.raw.resourceId).metaData.cluster_user }} @ {{ clusterById(item.raw.resourceId).metaData.cluster_name }}</strong>
-                            {{ ` | ${clusterById(item.raw.resourceId).clusterType} ${clusterById(item.raw.resourceId).isManaged? 'managed': 'with '+clusterById(item.raw.resourceId).nodes.length+' nodes' } | ${item.raw.resourceId}` }}
+                          <div v-if="item.isCluster">
+                            Cluster <strong>{{ clusterById(item.resourceId).metaData.cluster_user }} @ {{ clusterById(item.resourceId).metaData.cluster_name }}</strong>
+                            {{ ` | ${clusterById(item.resourceId).clusterType} ${clusterById(item.resourceId).isManaged? 'managed': 'with '+clusterById(item.resourceId).nodes.length+' nodes' } | ${item.resourceId}` }}
                           </div>
                           <div>
-                            <strong>{{ resourceById(item.raw.resourceId).hostname }}</strong>{{ ` | ${resourceById(item.raw.resourceId).ip}` }}
+                            <strong>{{ resourceById(item.resourceId).hostname }}</strong>{{ ` | ${resourceById(item.resourceId).ip}` }}
                           </div>
                         </v-list-item-title>
                       </template>
                       <template #item="{ item, props: { onClick } }">
                         <v-list-item @click="onClick">
                           <v-list-item-title>
-                            <div v-if="item.raw.isCluster">
-                              Cluster <strong>{{ clusterById(item.raw.resourceId).metaData.cluster_user }} @ {{ clusterById(item.raw.resourceId).metaData.cluster_name }}</strong>
-                              {{ ` | ${clusterById(item.raw.resourceId).clusterType} ${clusterById(item.raw.resourceId).isManaged? 'managed': 'with '+clusterById(item.raw.resourceId).nodes.length+' nodes' } | ${item.raw.resourceId}` }}
+                            <div v-if="item.isCluster">
+                              Cluster <strong>{{ clusterById(item.resourceId).metaData.cluster_user }} @ {{ clusterById(item.resourceId).metaData.cluster_name }}</strong>
+                              {{ ` | ${clusterById(item.resourceId).clusterType} ${clusterById(item.resourceId).isManaged? 'managed': 'with '+clusterById(item.resourceId).nodes.length+' nodes' } | ${item.resourceId}` }}
                             </div>
                             <div v-else>
-                              <strong>{{ resourceById(item.raw.resourceId).hostname }}</strong>{{ ` | ${resourceById(item.raw.resourceId).ip}` }}
+                              <strong>{{ resourceById(item.resourceId).hostname }}</strong>{{ ` | ${resourceById(item.resourceId).ip}` }}
                             </div>
                           </v-list-item-title>
                         </v-list-item>
@@ -233,8 +233,7 @@ onMounted(() => {
                 <v-row
                   v-for="serviceOption in serviceOptionCategory.serviceOptions"
                   :key="serviceOption.key"
-                  align="center"
-                  justify="center"
+                  class="align-center justify-center"
                 >
                   <v-col cols="3">
                     {{ serviceOption.name }}
@@ -258,6 +257,7 @@ onMounted(() => {
                   <v-col cols="9">
                     <ServiceOptionValue
                       :service-option="serviceOption"
+                      @update:service-option="Object.assign(serviceOption, $event)"
                     />
                   </v-col>
                 </v-row>

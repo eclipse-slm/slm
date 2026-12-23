@@ -6,9 +6,9 @@ import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import org.eclipse.slm.resource_management.common.remote_access.ConnectionType
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityType
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterMemberType
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.Action
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.ExecutionEnvironment
 import java.util.ArrayList
 import java.util.HashMap
 import java.util.UUID
@@ -34,11 +34,15 @@ abstract class CapabilityDTOApi(id: UUID? = null, capabilityClass: String) {
 
     open var actions: Map<ActionType, Action> = HashMap()
 
+    /** Member types of a cluster capability (e.g. server/agent); empty for capabilities installed on single devices. */
+    open var clusterMemberTypes: List<ClusterMemberType> = ArrayList()
+
     open var connection: ConnectionType? = null
 
-    open var executionEnvironment: ExecutionEnvironment? = null
+    /** Playbook contract (MAJOR.MINOR) of the Ansible actions, see [org.eclipse.slm.ansible_service.api.PlaybookContract]. */
+    open var playbookContract: String? = null
 
     override fun toString(): String {
-        return "CapabilityDTOApi(id=$id, name='$name', logo='$logo', type=$type, actions=$actions)"
+        return "CapabilityDTOApi(id=$id, name='$name', logo='$logo', type=$type, clusterMemberTypes=$clusterMemberTypes, playbookContract=$playbookContract, actions=$actions)"
     }
 }

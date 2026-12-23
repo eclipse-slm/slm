@@ -27,7 +27,7 @@
   </v-list-item>
 </template>
 
-<script lang="js">
+<script>
 import {useTheme} from 'vuetify'
 
 export default {

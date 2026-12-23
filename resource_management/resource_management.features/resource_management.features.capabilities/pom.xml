@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>resource_management.features.capabilities</artifactId>
+
+    <name>Eclipse SLM - resource_management.features.capabilities</name>
     <version>${revision}</version>
     <packaging>jar</packaging>
 
@@ -39,14 +41,8 @@
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.vault.client</artifactId>
-            <version>${project.version}</version>
-            <scope>compile</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.client</artifactId>
-            <version>${project.version}</version>
+            <artifactId>vault.client</artifactId>
+            <version>${vault.client.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
@@ -58,13 +54,20 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.model</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
+            <scope>compile</scope>
+        </dependency>
+        <!-- ansible_service !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>ansible_service.api</artifactId>
+            <version>${ansible.service.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.awx.client</artifactId>
-            <version>${project.version}</version>
+            <artifactId>ansible_service.service.client</artifactId>
+            <version>${ansible.service.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
@@ -76,20 +79,21 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.keycloak.config</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <!-- State Machine !-->
         <dependency>
-            <groupId>org.springframework.statemachine</groupId>
-            <artifactId>spring-statemachine-core</artifactId>
-            <version>${spring.statemachine.version}</version>
+            <groupId>org.eclipse.jgit</groupId>
+            <artifactId>org.eclipse.jgit</artifactId>
+            <version>${jgit.version}</version>
         </dependency>
+
         <!-- Testing | REST !-->
         <dependency>
             <groupId>com.c4-soft.springaddons</groupId>
             <artifactId>spring-addons-oauth2-test</artifactId>
-            <version>7.8.10</version>
+            <version>9.8.0</version>
             <scope>test</scope>
         </dependency>
         <!-- Testing | Test Containers !-->
@@ -100,36 +104,39 @@
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>junit-jupiter</artifactId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>mariadb</artifactId>
+            <artifactId>testcontainers-mariadb</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.github.dasniko</groupId>
             <artifactId>testcontainers-keycloak</artifactId>
-            <version>2.5.0</version>
+            <version>${testcontainers.keycloak.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.testing.containers</artifactId>
-            <version>${project.version}</version>
+            <artifactId>vault.testing</artifactId>
+            <version>${vault.client.version}</version>
+            <scope>test</scope>
+        </dependency>
+            <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa-test</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.consul.testing.utils</artifactId>
-            <version>${project.version}</version>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.vault.testing</artifactId>
-            <version>${project.version}</version>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-test</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

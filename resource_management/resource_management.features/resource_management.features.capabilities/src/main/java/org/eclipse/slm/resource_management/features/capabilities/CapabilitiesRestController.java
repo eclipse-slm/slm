@@ -1,11 +1,12 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.eclipse.slm.common.consul.model.exceptions.ConsulLoginFailedException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotCreatedException;
 import org.eclipse.slm.resource_management.common.exceptions.ResourceNotFoundException;
 import org.eclipse.slm.resource_management.features.capabilities.dto.CapabilityDTOApi;
+import org.eclipse.slm.resource_management.features.capabilities.gitimport.CapabilityGitImportRequest;
+import org.eclipse.slm.resource_management.features.capabilities.gitimport.CapabilityGitImporter;
 import org.eclipse.slm.resource_management.features.capabilities.model.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,6 +17,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmAdminOrApiKey;
 
 import java.util.List;
 import java.util.Optional;
@@ -30,9 +33,12 @@ public class CapabilitiesRestController implements CapabilitiesRestApi {
 
     private final CapabilitiesManager capabilitiesService;
 
+    private final CapabilityGitImporter capabilityGitImporter;
+
     @Autowired
-    public CapabilitiesRestController(CapabilitiesManager capabilitiesService) {
+    public CapabilitiesRestController(CapabilitiesManager capabilitiesService, CapabilityGitImporter capabilityGitImporter) {
         this.capabilitiesService = capabilitiesService;
+        this.capabilityGitImporter = capabilityGitImporter;
     }
 
     public ResponseEntity<List<CapabilityDTOApi>> getCapabilities(Optional<CapabilityFilter> filter) {
@@ -48,9 +54,10 @@ public class CapabilitiesRestController implements CapabilitiesRestApi {
         return ResponseEntity.ok(capabilityDTOApiList);
     }
 
+    @AuthorizedAsSlmAdminOrApiKey
     public ResponseEntity<Void> createCapability(
             CapabilityDTOApi capabilityDTOApi
-    ) throws ConsulLoginFailedException, ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JsonProcessingException {
+    ) throws ResourceNotFoundException, IllegalAccessException, ResourceNotCreatedException, JacksonException {
         Capability capability = CapabilityMapper.INSTANCE.toModel(capabilityDTOApi);
         capabilitiesService.addCapability(capability);
         LOG.info("Added capability: " + capabilityDTOApi.toString());
@@ -58,9 +65,17 @@ public class CapabilitiesRestController implements CapabilitiesRestApi {
         return new ResponseEntity<>(HttpStatus.CREATED);
     }
 
+    @AuthorizedAsSlmAdminOrApiKey
+    public ResponseEntity<CapabilityDTOApi> importCapabilityFromGit(
+            CapabilityGitImportRequest request
+    ) {
+        return ResponseEntity.ok(capabilityGitImporter.importCapability(request));
+    }
+
+    @AuthorizedAsSlmAdminOrApiKey
     public ResponseEntity<Object> deleteCapability(
             UUID capabilityId
-    ) throws ConsulLoginFailedException {
+    ) {
         if (this.capabilitiesService.deleteCapability(capabilityId))
             return ResponseEntity.ok().build();
         else

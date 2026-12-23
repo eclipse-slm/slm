@@ -8,7 +8,7 @@
         >
           <v-row>
             <v-col
-              class="bg-secondary text-h3 font-weight-light"
+              class="bg-secondary text-display-small font-weight-light"
             >
               Notifications
             </v-col>
@@ -55,8 +55,9 @@
       <v-divider />
 
       <v-data-table
+        v-if="notifications && notifications.length > 0"
         id="notificationsTable"
-        :sort-by.sync="sortBy"
+        v-model:sort-by="sortBy"
         :footer-props="{
           'items-per-page-options': [5, 10, 20, -1],
         }"
@@ -102,8 +103,7 @@ import NotificationTextGenerator from '@/utils/notificationTextGenerator'
 const { t } = useI18n()
 const notificationStore = useNotificationStore()
 
-const sortBy = ref(['id'])
-const sortDesc = ref(true)
+const sortBy = ref([{ key: 'id', order: 'desc' }])
 const filterRead = ref(null)
 
 const notifications = computed(() => notificationStore.notifications)

@@ -1,8 +1,8 @@
 <template>
   <v-dialog
-    v-model="showDialog"
+    :model-value="showDialog"
     width="600"
-    @click:outside="closeDialog"
+    @update:model-value="value => { if (!value) closeDialog() }"
   >
     <template #default="{}">
       <v-card v-if="page==='scale-virtual'">
@@ -202,7 +202,7 @@ export default {
       },
 
       showDialog () {
-        return this.resourceClustersStore._selectedClusterForScale !== null;
+        return this.resourceClustersStore.selectedClusterForScale !== null;
       },
       downScalableClusterMembers () {
 
@@ -218,9 +218,9 @@ export default {
           const downScalableNodes = []
 
           Object.entries(this.selectedClusterForScale.memberMapping)
-              .filter(([k, v]) => {
+              .filter(([, v]) => {
                 return v === selectedClusterMemberType.name
-              }).forEach(([k, v]) => {
+              }).forEach(([k]) => {
                 downScalableNodes.push(this.selectedClusterForScale.nodes.find(n => n.ID === k))
               })
 
@@ -249,13 +249,13 @@ export default {
         const resourceId = this.selectedBareMetalResource
 
         if (this.action === 'up') {
-          ResourceManagementClient.clusterApi.addClusterMember(clusterUuid, resourceId).then((response) => {
+          ResourceManagementClient.clusterApi.addClusterMember(clusterUuid, resourceId).then(() => {
             this.closeDialog()
           }).catch(logRequestError)
         }
 
         if (this.action === 'down') {
-          ResourceManagementClient.clusterApi.removeClusterMember(clusterUuid, resourceId).then(response => {
+          ResourceManagementClient.clusterApi.removeClusterMember(clusterUuid, resourceId).then(() => {
             this.closeDialog()
           }).catch(logRequestError)
         }
@@ -264,7 +264,7 @@ export default {
         this.page = ''
         this.selectedClusterMemberTypeName = ''
         this.selectedBareMetalResource = ''
-        this.resourceClustersStore._selectedClusterForScale = null;
+        this.resourceClustersStore.selectedClusterForScale = null;
       },
     },
   }

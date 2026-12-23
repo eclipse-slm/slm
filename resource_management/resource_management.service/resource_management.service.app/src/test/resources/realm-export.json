@@ -2515,7 +2515,7 @@
     "clientOfflineSessionIdleTimeout": "0",
     "cibaInterval": "5"
   },
-  "keycloakVersion": "26.4.0",
+  "keycloakVersion": "26.8.2",
   "userManagedAccessAllowed": false,
   "clientProfiles": {
     "profiles": []

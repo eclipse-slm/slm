@@ -1,12 +1,12 @@
 <template>
   <section class="mb-12 text-center">
     <h1
-      class="font-weight-light mb-2 text-h5"
+      class="font-weight-light mb-2 text-headline-medium"
       v-text="`Vuetify ${heading}`"
     />
 
     <span
-      class="font-weight-light text-subtitle-1"
+      class="font-weight-light text-body-large"
     >
       Please checkout the
       <a

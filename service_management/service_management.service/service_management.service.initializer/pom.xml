@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>service_management.service.initializer</artifactId>
+
+    <name>Eclipse SLM - service_management.service.initializer</name>
     <version>${revision}</version>
     <packaging>jar</packaging>
 
@@ -20,6 +22,12 @@
     </properties>
 
     <dependencies>
+        <!-- REST client helpers, declared here as they used to come in transitively through the Consul client !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.restclient</artifactId>
+            <version>${slm.common.version}</version>
+        </dependency>
         <!-- Spring !-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -38,7 +46,7 @@
         <!-- Shared Modules !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>service_management.model</artifactId>
+            <artifactId>service_management.common.api</artifactId>
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>
@@ -51,24 +59,24 @@
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.utils.files</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.utils.objectmapper</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.utils.keycloak</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>common.utils.serviceofferingimport</artifactId>
+            <artifactId>service_management.features.service_offerings.importer</artifactId>
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>

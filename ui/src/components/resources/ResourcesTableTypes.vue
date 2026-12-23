@@ -69,19 +69,19 @@ const onRowClickResourceInstance = (click, row) => {
             class="expanded-table"
             @click:row="onRowClickResourceInstance"
           >
-            <template #item.hostname="{ item }">
-              {{ resourceDevicesStore.resourceById(item.id)?.hostname ?? "N/A" }}
+            <template #item.hostname="{ item: instanceItem }">
+              {{ resourceDevicesStore.resourceById(instanceItem.id)?.hostname ?? "N/A" }}
             </template>
-            <template #item.ip="{ item }">
-              {{ resourceDevicesStore.resourceById(item.id)?.ip ?? "N/A" }}
+            <template #item.ip="{ item: instanceItem }">
+              {{ resourceDevicesStore.resourceById(instanceItem.id)?.ip ?? "N/A" }}
             </template>
-            <template #item.id="{ item }">
-              {{ item.id }}
+            <template #item.id="{ item: instanceItem }">
+              {{ instanceItem.id }}
             </template>
-            <template #item.firmware="{ item }">
+            <template #item.firmware="{ item: instanceItem }">
               <FirmwareUpdateVersion
-                :resource-id="item.id"
-                @click="emit('resource-instance-selected', item, 'firmware')"
+                :resource-id="instanceItem.id"
+                @click="emit('resource-instance-selected', instanceItem, 'firmware')"
               />
             </template>
           </v-data-table>

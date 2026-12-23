@@ -199,6 +199,7 @@ export default {
       default: () => []
     }
   },
+  emits: ['interface', 'service-offering-delete', 'service-offering-version-delete'],
   setup(){
     const serviceOfferingsStore = useServiceOfferingsStore();
     const {serviceVendorById, serviceOfferingCategoryNameById} = storeToRefs(serviceOfferingsStore);

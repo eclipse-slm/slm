@@ -15,7 +15,7 @@ const hostnameRule = (v: string) => /^[A-Za-z0-9_-]+$/.test(v) || 'Invalid hostn
 const ipRule = (v: string) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(v) || 'Invalid IP';
 
 // vee-validate form
-const { validate, meta } = useForm({
+const { validate } = useForm({
   initialValues: props.modelValue?.formData || {
     hostname: '',
     ip: '',

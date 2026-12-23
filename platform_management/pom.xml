@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>platform_management</artifactId>
+
+    <name>Eclipse SLM - platform_management</name>
     <version>${revision}</version>
     <packaging>pom</packaging>
 
@@ -15,7 +17,23 @@
     </parent>
 
     <modules>
+        <module>platform_management.common</module>
+        <module>platform_management.features</module>
         <module>platform_management.service</module>
     </modules>
+
+    <build>
+        <plugins>
+            <!-- Sign artifacts and publish to Sonatype OSSRH !-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-gpg-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.sonatype.central</groupId>
+                <artifactId>central-publishing-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>

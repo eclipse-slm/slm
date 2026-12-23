@@ -1,0 +1,157 @@
+package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
+
+import org.eclipse.slm.ansible_service.api.model.NamedSecretRef;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterCapabilityService;
+import org.eclipse.slm.ansible_service.api.model.AnsibleJobTargetDTO;
+import org.eclipse.slm.resource_management.features.capabilities.model.Capability;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
+import org.eclipse.slm.resource_management.common.remote_access.ConnectionType;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
+import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHoster;
+import org.eclipse.slm.resource_management.features.capabilities.providers.ServiceHosterFilter;
+import org.eclipse.slm.resource_management.service.client.ResourceManagementClientFactory;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.CapabilityServiceNotFoundException;
+import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceJobRun;
+import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobRegistry;
+import org.eclipse.slm.service_management.features.service_deployment.impl.serviceinstances.ServiceInstancePersistence;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+public class AbstractServiceDeploymentHandler {
+
+    /** Vault KV engine of the cluster secrets of Resource Management (kubeconfig at {@code resources/<cluster id>}). */
+    protected static final String KUBERNETES_CLUSTER_SECRET_ENGINE = "resources";
+    /** Name of the secret ref the Kubernetes playbooks read as {@code slm_secrets.refs.kubernetes_cluster}. */
+    protected static final String KUBERNETES_CLUSTER_SECRET_REF = "kubernetes_cluster";
+
+    /** Secret ref of the kubeconfig of the Kubernetes cluster (= deployment capability service) {@code clusterId}. */
+    protected static NamedSecretRef kubernetesClusterSecretRef(UUID clusterId) {
+        return new NamedSecretRef(KUBERNETES_CLUSTER_SECRET_REF, KUBERNETES_CLUSTER_SECRET_ENGINE, clusterId.toString());
+    }
+
+    protected final ResourceManagementClientFactory resourceManagementClientFactory;
+
+    protected final ServiceInstancePersistence serviceInstancePersistence;
+
+    protected final ServiceJobRegistry serviceJobRegistry;
+
+    public AbstractServiceDeploymentHandler(ResourceManagementClientFactory resourceManagementClientFactory,
+                                            ServiceInstancePersistence serviceInstancePersistence,
+                                            ServiceJobRegistry serviceJobRegistry) {
+        this.resourceManagementClientFactory = resourceManagementClientFactory;
+        this.serviceInstancePersistence = serviceInstancePersistence;
+        this.serviceJobRegistry = serviceJobRegistry;
+    }
+
+    protected AnsibleAction getAnsibleDeployCapabilityAction(ActionType actionType, Capability capability) {
+        if (capability.getActions().containsKey(actionType)) {
+            var capabilityAction = capability.getActions().get(actionType);
+
+            if (capabilityAction instanceof AnsibleAction ansibleAction) {
+                return ansibleAction;
+            }
+            else {
+                throw new RuntimeException("'CapabilityActionType." + actionType + "' of Deployment Capability '"
+                        + capability.getName() + "' needs to be of type 'AnsibleAction'");
+            }
+        }
+        else {
+            throw new RuntimeException("Deployment Capability '" + capability.getName() + "' has no 'CapabilityActionType."
+                    + actionType + "'");
+        }
+    }
+
+    /**
+     * Registers {@code jobRun} and starts {@code action} as job of the ansible_service with correlation
+     * {@code (jobRun.correlationType, jobRun.serviceInstanceId)}; the result arrives as job event (see
+     * {@link org.eclipse.slm.service_management.features.service_deployment.impl.jobs.ServiceJobEventHandler}).
+     *
+     * @see ServiceJobRegistry#submit
+     */
+    protected void runAnsibleCapabilityAction(String userToken, AnsibleAction action, UUID resourceId,
+                                              String serviceName, Map<String, Object> vars, ServiceJobRun jobRun) {
+        this.serviceJobRegistry.submit(jobRun, userToken, action, resourceId, serviceName, vars);
+    }
+
+    /** Like the variant without secrets, with extra secret refs and secret variables (see {@link ServiceJobRegistry#submit}). */
+    protected void runAnsibleCapabilityAction(String userToken, AnsibleAction action, UUID resourceId,
+                                              String serviceName, Map<String, Object> vars,
+                                              List<NamedSecretRef> secretRefs, Map<String, String> secretVars,
+                                              ServiceJobRun jobRun) {
+        this.serviceJobRegistry.submit(jobRun, userToken, action, resourceId, serviceName, vars, secretRefs, secretVars);
+    }
+
+    /**
+     * Runs the action on the service hoster: on its resource for a device, on all members of the cluster (each in the
+     * inventory group of its member type, e.g. {@code k3s_server}, {@code docker_manager}) for a cluster, as the
+     * DEPLOY / UNDEPLOY playbooks of cluster capabilities address the members by these groups.
+     *
+     * @throws ResponseStatusException 409 if the cluster has no members
+     */
+    protected void runAnsibleCapabilityAction(String userToken, AnsibleAction action, ServiceHoster serviceHoster,
+                                              String serviceName, Map<String, Object> vars,
+                                              List<NamedSecretRef> secretRefs, Map<String, String> secretVars,
+                                              ServiceJobRun jobRun) {
+        if (serviceHoster.getCapabilityService() instanceof ClusterCapabilityService cluster) {
+            this.serviceJobRegistry.submitToTargets(jobRun, userToken, action, clusterTargets(cluster, action),
+                    serviceName, vars, secretRefs, secretVars);
+        } else {
+            this.runAnsibleCapabilityAction(userToken, action, getResourceIdOfServiceHoster(serviceHoster),
+                    serviceName, vars, secretRefs, secretVars, jobRun);
+        }
+    }
+
+    /** The members of the cluster in a stable order, each in the inventory group of its member type. */
+    /**
+     * The hosts of a job on a cluster. An action that connects to no host (no remote access connection type like ssh,
+     * only e.g. http: the playbook runs on localhost and talks to the cluster's API with the kubeconfig) has none: the
+     * ansible_service would reject members it cannot connect to with the action's connection types. Such an action
+     * also works on a cluster without members (an existing cluster added by its kubeconfig). Otherwise all members,
+     * each in the inventory group of its member type.
+     *
+     * @throws ResponseStatusException 409 if the action needs hosts and the cluster has no members
+     */
+    static List<AnsibleJobTargetDTO> clusterTargets(ClusterCapabilityService cluster, AnsibleAction action) {
+        var connectionTypes = action.getConnectionTypes();
+        if (connectionTypes == null || connectionTypes.stream().noneMatch(ConnectionType::getRemoteAccess)) {
+            return List.of();
+        }
+        var memberMapping = cluster.getMemberMapping();
+        if (memberMapping == null || memberMapping.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cluster '" + cluster.getServiceId() + "' has no members to run the service on");
+        }
+        return memberMapping.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(member -> AnsibleJobTargetDTO.of(member.getKey(), member.getValue()))
+                .toList();
+    }
+
+    protected ServiceHoster getServiceHoster(
+            JwtAuthenticationToken jwtAuthenticationToken, UUID deploymentCapabilityServiceId)
+            throws CapabilityServiceNotFoundException {
+        var accessToken = jwtAuthenticationToken.getToken().getTokenValue();
+        var resourceManagementClient = resourceManagementClientFactory.createWithBearerTokenAuth(accessToken);
+
+        var serviceHosterFilter = new ServiceHosterFilter.Builder()
+                .capabilityServiceId(deploymentCapabilityServiceId)
+                .build();
+        var serviceHosters = resourceManagementClient.providers().getServiceHosters(serviceHosterFilter);
+
+        if (!serviceHosters.isEmpty()) {
+            return serviceHosters.get(0);
+        }
+
+        throw new CapabilityServiceNotFoundException(deploymentCapabilityServiceId);
+    }
+
+    /** Id of the resource (device) or cluster (cluster) the capability service of the hoster runs on. */
+    protected static UUID getResourceIdOfServiceHoster(ServiceHoster serviceHoster) {
+        return serviceHoster.getCapabilityService().getResourceId();
+    }
+}

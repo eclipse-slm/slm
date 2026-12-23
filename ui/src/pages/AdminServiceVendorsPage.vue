@@ -1,7 +1,7 @@
 <template>
   <div>
     <!-- Service Vendors !-->
-    <service-vendor-table @serviceVendorClicked="onServiceVendorClicked" />
+    <service-vendor-table @service-vendor-clicked="onServiceVendorClicked" />
 
     <!-- Developers !-->
     <service-vendors-developers-table

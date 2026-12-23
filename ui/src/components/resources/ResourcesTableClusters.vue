@@ -2,50 +2,26 @@
   <div>
     <v-card>
       <v-data-table
+        v-model:expanded="expanded"
         :headers="clusterHeaders"
         :items="clusters"
         :row-props="rowClass"
-        :single-expand="true"
-        :expanded="expanded"
+        item-value="id"
         show-expand
         @click:row="expandRow"
       >
         <template
           #item.actions="{ item }"
         >
-          <div class="text-right">
-            <v-btn
-              color="info"
-              :disabled="item.isManaged"
-              @click.stop="addNodeToCluster(item)"
-            >
-              <v-icon icon="mdi-server-plus" />
-            </v-btn>
-            <v-btn
-              class="ml-4"
-              color="accent"
-              :disabled="item.isManaged"
-              @click.stop="removeNodeFromCluster(item)"
-            >
-              <v-icon
-                color="white"
-                icon="mdi-server-minus"
-              />
-            </v-btn>
-            <v-btn
-              class="ml-4"
-              color="error"
-              @click.stop="deleteCluster(item)"
-            >
-              <v-icon icon="mdi-delete" />
-            </v-btn>
+          <div>
+            <RowActionsMenu :items="clusterActions(item)" />
           </div>
         </template>
 
         <template #expanded-row="{ columns, item}">
           <td :colspan="columns.length">
             <v-table
-              dense
+              density="compact"
               class="my-5"
             >
               <template #default>
@@ -60,7 +36,7 @@
                 <tbody>
                   <tr
                     v-for="node in item.nodes"
-                    :key="node.node"
+                    :key="node.ID"
                   >
                     <td>{{ node.Node }}</td>
                     <td>{{ node.Address }}</td>
@@ -95,19 +71,21 @@
 
 <script>
 
+import RowActionsMenu from "@/components/tables/RowActionsMenu.vue";
 import ClusterScaleDialog from '@/components/clusters/dialogs/ClusterScaleDialog.vue'
 import ClusterDeleteDialog from '@/components/clusters/dialogs/ClusterDeleteDialog.vue'
-import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import {useResourceClustersStore} from "@/stores/resourceClustersStore";
 
 export default {
     name: 'ResourcesTableClusters',
     components: {
+      RowActionsMenu,
       ClusterScaleDialog,
       ClusterDeleteDialog,
     },
     setup(){
-      const resourceDevicesStore = useResourceDevicesStore();
-      return {resourceDevicesStore};
+      const resourceClustersStore = useResourceClustersStore();
+      return {resourceClustersStore};
     },
     data () {
       return {
@@ -122,7 +100,7 @@ export default {
           { title: 'Status', key: 'status'},
           { title: 'Type', key: 'clusterType' },
           { title: 'Node Count', key: 'nodeCount' },
-          { value: 'actions' },
+          { value: 'actions', align: 'center' },
         ],
         nodeHeaders: [
           { title: 'Node Name', value: 'node' },
@@ -134,34 +112,31 @@ export default {
     },
     computed: {
       clusters () {
-        return this.resourceDevicesStore.clusters
+        return this.resourceClustersStore.clusters
       },
     },
     methods: {
+      clusterActions (cluster) {
+        const nodesNotEditable = cluster.isManaged || cluster.status !== 'READY'
+        return [
+          { key: 'add-node', title: 'Add node', icon: 'mdi-server-plus', disabled: nodesNotEditable, onClick: () => this.addNodeToCluster(cluster) },
+          { key: 'remove-node', title: 'Remove node', icon: 'mdi-server-minus', disabled: nodesNotEditable, onClick: () => this.removeNodeFromCluster(cluster) },
+          { key: 'delete', title: 'Delete cluster', icon: 'mdi-delete', color: 'error', onClick: () => this.deleteCluster(cluster) },
+        ]
+      },
       addNodeToCluster (cluster) {
         this.scaleAction = 'up'
-        this.resourceDevicesStore.selectedClusterForScale_ = cluster;
+        this.resourceClustersStore.selectedClusterForScale = cluster;
       },
       removeNodeFromCluster (cluster) {
         this.scaleAction = 'down'
-        this.resourceDevicesStore.selectedClusterForScale_ = cluster;
+        this.resourceClustersStore.selectedClusterForScale = cluster;
       },
-      selectClusterForDelete (cluster) {
-        this.resourceDevicesStore.selectedClusterForDelete_ = cluster;
-      },
+      // One expanded row at a time; expanded holds item values (the cluster ids), not the items
       expandRow (event, row) {
         const item = row.item;
-        const found = this.expanded.find(i => {
-          return i.name === item.name
-        })
-
-        if (this.expanded.length > 0) {
-          this.expanded = []
-        }
-
-        if (!found && item.nodes.length > 0){
-          this.expanded.push(item)
-        }
+        const wasExpanded = this.expanded.includes(item.id)
+        this.expanded = (!wasExpanded && item.nodes.length > 0) ? [item.id] : []
       },
       rowClass ({item}) {
         return {

@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>resource_management.service.client</artifactId>
+
+    <name>Eclipse SLM - resource_management.service.client</name>
     <version>${revision}</version>
     <packaging>jar</packaging>
 
@@ -15,16 +17,28 @@
     </parent>
 
     <dependencies>
+        <!-- REST client helpers, declared here as they used to come in transitively through the Consul client !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.restclient</artifactId>
+            <version>${slm.common.version}</version>
+        </dependency>
         <!-- Parent !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.parent.client</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <!-- Shared Modules !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>resource_management.service.app</artifactId>
+            <artifactId>resource_management.common</artifactId>
+            <version>${project.version}</version>
+            <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>resource_management.features.profiler</artifactId>
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>

@@ -1,13 +1,14 @@
 package org.eclipse.slm.resource_management.features.capabilities;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.eclipse.slm.common.model.DeploymentType;
-import org.eclipse.slm.resource_management.features.capabilities.clusters.model.ClusterMemberType;
+import org.eclipse.slm.resource_management.features.capabilities.model.ClusterMemberType;
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityType;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.ActionType;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 import org.junit.jupiter.api.Test;
 
 import java.util.*;
@@ -16,10 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class CapabilityInitTest {
-    ObjectMapper mapper = new ObjectMapper();
+    ObjectMapper mapper = JsonMapper.builder().build();
 
     @Test
-    public void initDockerCapability() throws JsonProcessingException {
+    public void initDockerCapability() throws JacksonException {
         DeploymentCapability capability = new DeploymentCapability(UUID.randomUUID());
 
         capability.setName("Docker");
@@ -36,17 +37,17 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
-        var deploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker.git";
+        // Set capability actions
+        var deploymentCapabilityRepo = "https://github.com/eclipse-slm/slm-dc-docker.git";
         var deploymentCapabilityBranch = "1.0.0";
         capability.getActions()
-                .put(ActionType.INSTALL, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "install.yml"));
+                .put(ActionType.INSTALL, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "install.yml"));
         capability.getActions()
-                .put(ActionType.UNINSTALL, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "uninstall.yml"));
+                .put(ActionType.UNINSTALL, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "uninstall.yml"));
         capability.getActions()
-                .put(ActionType.DEPLOY, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "deploy.yml"));
+                .put(ActionType.DEPLOY, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "deploy.yml"));
         capability.getActions()
-                .put(ActionType.UNDEPLOY, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "undeploy.yml"));
+                .put(ActionType.UNDEPLOY, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "undeploy.yml"));
 
 
         String jsonString = mapper.writeValueAsString(capability);
@@ -55,7 +56,7 @@ public class CapabilityInitTest {
     }
 
     @Test
-    public void initDockerSwarmCapability() throws JsonProcessingException {
+    public void initDockerSwarmCapability() throws JacksonException {
         DeploymentCapability capability = new DeploymentCapability(UUID.randomUUID());
 
         capability.setName("Docker Swarm");
@@ -73,21 +74,21 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
-        var dockerSwarmDeploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git";
+        // Set capability actions
+        var dockerSwarmDeploymentCapabilityRepo = "https://github.com/eclipse-slm/slm-dc-docker-swarm.git";
         var dockerSwarmDeploymentCapabilityBranch = "1.0.0";
         capability.getActions().put(ActionType.INSTALL,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "install.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "install.yml"));
         capability.getActions().put(ActionType.UNINSTALL,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "uninstall.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "uninstall.yml"));
         capability.getActions().put(ActionType.DEPLOY,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "deploy.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "deploy.yml"));
         capability.getActions().put(ActionType.UNDEPLOY,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "undeploy.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "undeploy.yml"));
         capability.getActions().put(ActionType.SCALE_UP,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaleup.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaleup.yml"));
         capability.getActions().put(ActionType.SCALE_DOWN,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaledown.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaledown.yml"));
 
         capability.setClusterMemberTypes(Arrays.asList(
                 new ClusterMemberType("Manager", "docker_manager", 3, false),
@@ -119,17 +120,17 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
-        var deploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker.git";
+        // Set capability actions
+        var deploymentCapabilityRepo = "https://github.com/eclipse-slm/slm-dc-docker.git";
         var deploymentCapabilityBranch = "1.0.0";
         capability1.getActions()
-                .put(ActionType.INSTALL, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "install.yml"));
+                .put(ActionType.INSTALL, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "install.yml"));
         capability1.getActions()
-                .put(ActionType.UNINSTALL, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "uninstall.yml"));
+                .put(ActionType.UNINSTALL, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "uninstall.yml"));
         capability1.getActions()
-                .put(ActionType.DEPLOY, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "deploy.yml"));
+                .put(ActionType.DEPLOY, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "deploy.yml"));
         capability1.getActions()
-                .put(ActionType.UNDEPLOY, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "undeploy.yml"));
+                .put(ActionType.UNDEPLOY, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "undeploy.yml"));
         //endregion
 
         //region Create Capability2
@@ -149,15 +150,15 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         capability2.getActions()
-                .put(ActionType.INSTALL, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "install.yml"));
+                .put(ActionType.INSTALL, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "install.yml"));
         capability2.getActions()
-                .put(ActionType.UNINSTALL, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "uninstall.yml"));
+                .put(ActionType.UNINSTALL, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "uninstall.yml"));
         capability2.getActions()
-                .put(ActionType.DEPLOY, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "deploy.yml"));
+                .put(ActionType.DEPLOY, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "deploy.yml"));
         capability2.getActions()
-                .put(ActionType.UNDEPLOY, new AwxAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "undeploy.yml"));
+                .put(ActionType.UNDEPLOY, new AnsibleAction(deploymentCapabilityRepo, deploymentCapabilityBranch, "undeploy.yml"));
         //endregion
 
         compareCapabilities(capability1, capability2);
@@ -183,21 +184,21 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
-        var dockerSwarmDeploymentCapabilityRepo = "https://github.com/FabOS-AI/fabos-slm-dc-docker-swarm.git";
+        // Set capability actions
+        var dockerSwarmDeploymentCapabilityRepo = "https://github.com/eclipse-slm/slm-dc-docker-swarm.git";
         var dockerSwarmDeploymentCapabilityBranch = "1.0.0";
         capability1.getActions().put(ActionType.INSTALL,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "install.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "install.yml"));
         capability1.getActions().put(ActionType.UNINSTALL,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "uninstall.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "uninstall.yml"));
         capability1.getActions().put(ActionType.DEPLOY,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "deploy.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "deploy.yml"));
         capability1.getActions().put(ActionType.UNDEPLOY,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "undeploy.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "undeploy.yml"));
         capability1.getActions().put(ActionType.SCALE_UP,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaleup.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaleup.yml"));
         capability1.getActions().put(ActionType.SCALE_DOWN,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaledown.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaledown.yml"));
 
         capability1.setClusterMemberTypes(Arrays.asList(
                 new ClusterMemberType("Manager", "docker_manager", 3, false),
@@ -223,19 +224,19 @@ public class CapabilityInitTest {
                 DeploymentType.DOCKER_COMPOSE
         ));
 
-        // Set AWX Capability Actions
+        // Set capability actions
         capability2.getActions().put(ActionType.INSTALL,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "install.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "install.yml"));
         capability2.getActions().put(ActionType.UNINSTALL,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "uninstall.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "uninstall.yml"));
         capability2.getActions().put(ActionType.DEPLOY,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "deploy.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "deploy.yml"));
         capability2.getActions().put(ActionType.UNDEPLOY,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "undeploy.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "undeploy.yml"));
         capability2.getActions().put(ActionType.SCALE_UP,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaleup.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaleup.yml"));
         capability2.getActions().put(ActionType.SCALE_DOWN,
-                new AwxAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaledown.yml"));
+                new AnsibleAction(dockerSwarmDeploymentCapabilityRepo, dockerSwarmDeploymentCapabilityBranch, "scaledown.yml"));
 
         capability2.setClusterMemberTypes(Arrays.asList(
                 new ClusterMemberType("Manager", "docker_manager", 3, false),

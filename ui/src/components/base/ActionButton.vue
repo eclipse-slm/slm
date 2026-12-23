@@ -16,7 +16,7 @@
 import {ActionButtonType} from "@/components/base/ActionButtonType";
 import {ref} from "vue";
 
-const emit = defineEmits(['click'])
+defineEmits(['click'])
 
 const props = defineProps({
   type: {
@@ -38,8 +38,8 @@ const props = defineProps({
   }
 })
 
-let iconRef = ref(undefined);
-let colorRef = ref(undefined);
+const iconRef = ref(undefined);
+const colorRef = ref(undefined);
 
 switch(props.type) {
   case ActionButtonType.DELETE:

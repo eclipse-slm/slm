@@ -4,38 +4,108 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <name>Eclipse Service Lifecycle Management</name>
     <groupId>org.eclipse.slm</groupId>
     <artifactId>slm</artifactId>
     <version>${revision}</version>
     <packaging>pom</packaging>
 
     <modules>
-        <module>common</module>
         <module>platform_management</module>
         <module>resource_management</module>
         <module>service_management</module>
         <module>ui</module>
+        <module>docs</module>
         <module>notification_service</module>
         <module>information_service</module>
-        <module>catalog</module>
     </modules>
+
+    <name>Eclipse Service Lifecycle Management</name>
+    <description>Eclipse SLM core components.</description>
+    <url>https://github.com/eclipse-slm/slm</url>
+
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <id>eclipse-slm</id>
+            <name>Eclipse SLM Contributors</name>
+            <organization>Eclipse SLM</organization>
+            <organizationUrl>https://github.com/eclipse-slm</organizationUrl>
+        </developer>
+    </developers>
+
+    <organization>
+        <name>Eclipse SLM</name>
+        <url>https://github.com/eclipse-slm</url>
+    </organization>
+
+    <scm>
+        <connection>scm:git:https://github.com/eclipse-slm/slm.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/eclipse-slm/slm.git</developerConnection>
+        <url>https://github.com/eclipse-slm/slm</url>
+        <tag>HEAD</tag>
+    </scm>
+
+    <issueManagement>
+        <system>GitHub Issues</system>
+        <url>https://github.com/eclipse-slm/slm/issues</url>
+    </issueManagement>
+
+    <ciManagement>
+        <system>GitHub Actions</system>
+        <url>https://github.com/eclipse-slm/slm/actions</url>
+    </ciManagement>
 
     <profiles>
         <profile>
-            <id>e2e-tests</id>
-            <modules>
-                <module>tests</module>
-            </modules>
+            <id>snapshot</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <properties>
+                <gpg.skip>true</gpg.skip>
+            </properties>
+        </profile>
+        <profile>
+            <id>release</id>
+            <properties>
+                <gpg.skip>false</gpg.skip>
+            </properties>
+            <build>
+                <plugins>
+                    <!-- Documentation for release artifacts only -->
+                    <plugin>
+                        <groupId>org.jetbrains.dokka</groupId>
+                        <artifactId>dokka-maven-plugin</artifactId>
+                        <version>${maven.plugin.dokka}</version>
+                        <executions>
+                            <execution>
+                                <id>attach-javadocs</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>javadocJar</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 
     <properties>
-        <revision>1.4.0-RELEASE</revision>
+        <revision>1.5.0</revision>
+        <!-- Version of the slm-common modules (common.*, https://github.com/eclipse-slm/slm-common) !-->
+        <slm.common.version>1.0.1</slm.common.version>
 
         <java.version>21</java.version>
-        <kotlin.version>2.2.21</kotlin.version>
-        <jackson.version>2.17.2</jackson.version>
+        <kotlin.version>2.5.0</kotlin.version>
         <resource.delimiter>^</resource.delimiter>
         <maven.compiler.source>${java.version}</maven.compiler.source>
         <maven.compiler.target>${java.version}</maven.compiler.target>
@@ -44,67 +114,73 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-        <maven.plugin.surefire.version>3.5.4</maven.plugin.surefire.version>
-        <maven.plugin.surefire-report.version>3.5.4</maven.plugin.surefire-report.version>
-        <maven.plugin.failsafe.version>3.5.4</maven.plugin.failsafe.version>
-        <maven.plugin.docker.fabric8.version>0.48.1</maven.plugin.docker.fabric8.version>
+        <maven.plugin.surefire.version>3.7.0</maven.plugin.surefire.version>
+        <maven.plugin.surefire-report.version>3.7.0</maven.plugin.surefire-report.version>
+        <maven.plugin.failsafe.version>3.7.0</maven.plugin.failsafe.version>
+        <maven.plugin.docker.fabric8.version>0.49.0</maven.plugin.docker.fabric8.version>
         <maven.plugin.swagger-codegen.version>3.0.24</maven.plugin.swagger-codegen.version>
         <maven.plugin.spring.boot.version>${spring.boot.version}</maven.plugin.spring.boot.version>
-        <maven.plugin.apache.compiler.version>3.13.0</maven.plugin.apache.compiler.version>
-        <maven.plugin.apache.deploy.version>3.1.3</maven.plugin.apache.deploy.version>
-        <maven.plugin.apache.resources.version>3.2.0</maven.plugin.apache.resources.version>
-        <maven.plugin.codehaus.exec.version>3.5.0</maven.plugin.codehaus.exec.version>
-        <maven.plugin.jacoco.version>0.8.14</maven.plugin.jacoco.version>
-        <maven.plugin.coveralls.version>5.0.0</maven.plugin.coveralls.version>
-        <maven.plugin.openapi-generator.version>7.20.0</maven.plugin.openapi-generator.version>
+        <maven.plugin.apache.compiler.version>3.16.0</maven.plugin.apache.compiler.version>
+        <maven.plugin.apache.deploy.version>3.2.0</maven.plugin.apache.deploy.version>
+        <maven.plugin.apache.resources.version>3.5.0</maven.plugin.apache.resources.version>
+        <maven.plugin.codehaus.exec.version>3.8.0</maven.plugin.codehaus.exec.version>
+        <maven.plugin.jacoco.version>0.8.16</maven.plugin.jacoco.version>
+        <maven.plugin.coveralls.version>5.1.0</maven.plugin.coveralls.version>
+        <maven.plugin.openapi-generator.version>7.28.0</maven.plugin.openapi-generator.version>
         <maven.plugin.deploy.version>3.1.3</maven.plugin.deploy.version>
+        <maven.plugin.dokka>2.3.1</maven.plugin.dokka>
+        <maven.plugin.source>3.4.0</maven.plugin.source>
+        <maven.plugin.central-publishing>0.12.0</maven.plugin.central-publishing>
+        <maven.plugin.gpg>3.2.8</maven.plugin.gpg>
+        <gpg.skip>true</gpg.skip>
+        <maven.central.deployment.name>${project.artifactId}-${revision}</maven.central.deployment.name>
 
-        <spring.boot.version>3.3.9</spring.boot.version>
-        <spring-cloud.version>2023.0.3</spring-cloud.version>
-        <spring-cloud-contract-wiremock.version>4.1.4</spring-cloud-contract-wiremock.version>
-        <spring.statemachine.version>4.0.0</spring.statemachine.version>
-        <springaddons-c4-soft.version>7.8.10</springaddons-c4-soft.version>
-        <springdoc.openapi.version>2.5.0</springdoc.openapi.version>
-        <swagger.version>2.2.22</swagger.version>
-        <keycloak.version>26.0.8</keycloak.version>
+        <spring.boot.version>4.2.0</spring.boot.version>
+        <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <wiremock-spring-boot.version>4.4.3</wiremock-spring-boot.version>
+        <spring.statemachine.version>4.0.2</spring.statemachine.version>
+        <springaddons-c4-soft.version>9.8.0</springaddons-c4-soft.version>
+        <springdoc.openapi.version>3.2.1</springdoc.openapi.version>
+        <swagger.version>3.0.0</swagger.version>
+        <keycloak.version>26.0.13</keycloak.version>
         <migbase.version>2.2</migbase.version>
         <joda-time.version>2.12.7</joda-time.version>
-        <mariadb.client.version>3.4.1</mariadb.client.version>
-        <model.mapper.version>3.2.6</model.mapper.version>
+        <mariadb.client.version>4.0.0</mariadb.client.version>
+        <model.mapper.version>3.2.8</model.mapper.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <github.docker.java.version>3.2.13</github.docker.java.version>
-        <apache.commons.version>3.12.0</apache.commons.version>
         <apache.httpcomponents.version>4.5.14</apache.httpcomponents.version>
-        <apache.httpcomponents-client5.version>5.6</apache.httpcomponents-client5.version>
-        <apache.httpcomponents-client5.core.version>5.4.1</apache.httpcomponents-client5.core.version>
-        <netty.version>4.1.73.Final</netty.version>
-        <reactor.netty.version>1.0.15</reactor.netty.version>
-        <jgit.version>7.3.0.202506031305-r</jgit.version>
-        <basyx.version>2.0.0-milestone-07</basyx.version>
-        <aas.aas4j.version>1.0.2</aas.aas4j.version>
-        <minio.version>8.5.7</minio.version>
-        <commons.io.version>2.18.0</commons.io.version>
-        <hypersistence-utils-version>3.8.2</hypersistence-utils-version>
-        <uuid.generator.version>5.0.0</uuid.generator.version>
-        <resteasy.version>6.2.12.Final</resteasy.version>
-        <fastexcel.version>0.19.0</fastexcel.version>
+        <apache.httpcomponents-client5.version>5.6.6</apache.httpcomponents-client5.version>
+        <apache.httpcomponents-client5.core.version>5.5.1</apache.httpcomponents-client5.core.version>
+        <jgit.version>7.8.1.202611041320-r</jgit.version>
+        <aas.sdk.version>2.0.0</aas.sdk.version>
+        <vault.client.version>1.2.1</vault.client.version>
+        <ansible.service.version>1.0.2</ansible.service.version>
+        <consul.client.version>1.1.1</consul.client.version>
+        <minio.version>9.0.4</minio.version>
+        <commons.io.version>2.22.0</commons.io.version>
+        <uuid.generator.version>5.2.0</uuid.generator.version>
+        <resteasy.version>7.0.6.Final</resteasy.version>
+        <fastexcel.version>0.20.4</fastexcel.version>
         <jakarta.ws.version>4.0.0</jakarta.ws.version>
-        <feign.version>13.8</feign.version>
+        <feign.version>13.19</feign.version>
 
-        <grpc.version>1.66.0</grpc.version>
+        <grpc.version>1.86.0</grpc.version>
         <reactor-grpc.version>1.2.4</reactor-grpc.version>
         <protobuf-java.version>3.25.4</protobuf-java.version>
-        <protobuf-maven-plugin.version>2.5.0</protobuf-maven-plugin.version>
+        <protobuf-maven-plugin.version>5.1.13</protobuf-maven-plugin.version>
 
-        <testcontainers.version>1.20.1</testcontainers.version>
-        <testcontainers.keycloak.version>4.0.1</testcontainers.keycloak.version>
-        <assertj.version>3.26.3</assertj.version>
-
+        <testcontainers.version>2.0.5</testcontainers.version>
+        <testcontainers.keycloak.version>4.4.1</testcontainers.keycloak.version>
+        <rest-assured.version>7.0.0</rest-assured.version>
+        <docker-java.ansible-service.version>3.7.1</docker-java.ansible-service.version>
+        <commons-compress.version>1.27.1</commons-compress.version>
+        <assertj.version>3.27.7</assertj.version>
         
         <docker.image.registry>ghcr.io/eclipse-slm</docker.image.registry>
         <docker.image.skip>false</docker.image.skip>
 
-        <jacoco.version>0.8.14</jacoco.version>
+        <jacoco.version>0.8.16</jacoco.version>
     </properties>
 
     <dependencyManagement>
@@ -117,10 +193,25 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!-- AAS SDK BOM: must come before spring-cloud-dependencies, otherwise Feign 13.17 wins over 13.19 !-->
+            <dependency>
+                <groupId>org.eclipse.slm</groupId>
+                <artifactId>aas.bom</artifactId>
+                <version>${aas.sdk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
                 <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.rest-assured</groupId>
+                <artifactId>rest-assured-bom</artifactId>
+                <version>${rest-assured.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -131,22 +222,6 @@
                 <version>${kotlin.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
-            </dependency>
-            <!-- Jackson !-->
-            <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-databind</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.fasterxml.jackson.module</groupId>
-                <artifactId>jackson-module-kotlin</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.fasterxml.jackson.module</groupId>
-                <artifactId>jackson-module-jakarta-xmlbind-annotations</artifactId>
-                <version>${jackson.version}</version>
             </dependency>
             <!-- OpenAPI !-->
             <dependency>
@@ -188,13 +263,13 @@
             </dependency>
             <dependency>
                 <groupId>org.testcontainers</groupId>
-                <artifactId>junit-jupiter</artifactId>
+                <artifactId>testcontainers-junit-jupiter</artifactId>
                 <version>${testcontainers.version}</version>
                 <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.testcontainers</groupId>
-                <artifactId>mariadb</artifactId>
+                <artifactId>testcontainers-mariadb</artifactId>
                 <version>${testcontainers.version}</version>
                 <scope>test</scope>
             </dependency>
@@ -221,11 +296,6 @@
             </dependency>
             <!-- HTTP !-->
             <dependency>
-                <groupId>org.apache.commons</groupId>
-                <artifactId>commons-lang3</artifactId>
-                <version>${apache.commons.version}</version>
-            </dependency>
-            <dependency>
                 <groupId>org.apache.httpcomponents</groupId>
                 <artifactId>httpclient</artifactId>
                 <version>${apache.httpcomponents.version}</version>
@@ -240,26 +310,10 @@
                 <artifactId>httpcore5</artifactId>
                 <version>${apache.httpcomponents-client5.core.version}</version>
             </dependency>
-            <!-- AAS !-->
-            <dependency>
-                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
-                <artifactId>aas4j-model</artifactId>
-                <version>${aas.aas4j.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.eclipse.digitaltwin.aas4j</groupId>
-                <artifactId>aas4j-dataformat-aasx</artifactId>
-                <version>${aas.aas4j.version}</version>
-            </dependency>
         </dependencies>
     </dependencyManagement>
 
     <dependencies>
-        <dependency>
-            <groupId>com.esotericsoftware.yamlbeans</groupId>
-            <artifactId>yamlbeans</artifactId>
-            <version>1.15</version>
-        </dependency>
         <!-- UUID !-->
         <dependency>
             <groupId>com.fasterxml.uuid</groupId>
@@ -268,9 +322,8 @@
         </dependency>
         <!-- Serialization !-->
         <dependency>
-            <groupId>com.fasterxml.jackson.module</groupId>
+            <groupId>tools.jackson.module</groupId>
             <artifactId>jackson-module-kotlin</artifactId>
-            <version>${jackson.version}</version>
         </dependency>
         <!-- Testing !-->
         <dependency>
@@ -352,6 +405,13 @@
             <name>Spring Milestones</name>
             <url>https://repo.spring.io/milestone</url>
         </repository>
+        <repository>
+            <id>central-snapshots</id>
+            <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+            <!-- always: SNAPSHOTs of the other repositories (slm-common, ansible-service, ...) change several times a
+                 day; with the default (daily) a cached older SNAPSHOT is used, e.g. from the CI's Maven cache -->
+            <snapshots><enabled>true</enabled><updatePolicy>always</updatePolicy></snapshots>
+        </repository>
     </repositories>
 
     <build>
@@ -384,6 +444,8 @@
                             </goals>
                             <configuration>
                                 <classifier>exec</classifier>
+                                <!-- Fat jar is only needed locally for Docker images, don't publish it !-->
+                                <attach>false</attach>
                             </configuration>
                         </execution>
                     </executions>
@@ -453,7 +515,7 @@
                                 <outputDirectory>${project.basedir}/target/copied-sources</outputDirectory>
                                 <resources>
                                     <resource>
-                                        <directory>${project.basedir}/../../../common/common.parent/common.parent.service/src/docker</directory>
+                                        <directory>${project.basedir}/../../../docker/service</directory>
                                         <includes>
                                             <include>common.sh</include>
                                             <include>startup.sh</include>
@@ -471,6 +533,38 @@
                     <artifactId>jacoco-maven-plugin</artifactId>
                     <version>${maven.plugin.jacoco.version}</version>
                 </plugin>
+                <!-- Publishing !-->
+                <plugin>
+                    <groupId>org.sonatype.central</groupId>
+                    <artifactId>central-publishing-maven-plugin</artifactId>
+                    <version>${maven.plugin.central-publishing}</version>
+                    <extensions>true</extensions>
+                    <configuration>
+                        <deploymentName>${maven.central.deployment.name}</deploymentName>
+                        <publishingServerId>central</publishingServerId>
+                        <autoPublish>true</autoPublish>
+                        <waitUntil>published</waitUntil>
+                        <centralSnapshotsUrl>https://central.sonatype.com/repository/maven-snapshots/</centralSnapshotsUrl>
+                    </configuration>
+                </plugin>
+                <!-- GPG Signing !-->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-gpg-plugin</artifactId>
+                    <version>${maven.plugin.gpg}</version>
+                    <configuration>
+                        <skip>${gpg.skip}</skip>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <id>sign-artifacts</id>
+                            <phase>verify</phase>
+                            <goals>
+                                <goal>sign</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
             </plugins>
         </pluginManagement>
 
@@ -483,6 +577,19 @@
                     <skip>true</skip>
                 </configuration>
             </plugin>
+            <!-- Sign and publish this root POM only (not inherited). The central-publishing plugin cleans its shared
+                 work directory in the first reactor project declaring it; making that the root ensures the cleanup
+                 is done before any module starts, instead of racing with parallel modules (-T) !-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-gpg-plugin</artifactId>
+                <inherited>false</inherited>
+            </plugin>
+            <plugin>
+                <groupId>org.sonatype.central</groupId>
+                <artifactId>central-publishing-maven-plugin</artifactId>
+                <inherited>false</inherited>
+            </plugin>
             <!-- Testing !-->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -493,6 +600,8 @@
                     <systemPropertyVariables>
                         <api.version>1.44</api.version> <!-- Fix for https://github.com/testcontainers/testcontainers-java/issues/11212 !-->
                     </systemPropertyVariables>
+                    <!-- Kill forked JVMs that hang on shutdown sooner (default 30s) !-->
+                    <forkedProcessExitTimeoutInSeconds>5</forkedProcessExitTimeoutInSeconds>
                 </configuration>
             </plugin>
             <plugin>
@@ -503,6 +612,8 @@
                     <systemPropertyVariables>
                         <api.version>1.44</api.version> <!-- Fix for https://github.com/testcontainers/testcontainers-java/issues/11212 !-->
                     </systemPropertyVariables>
+                    <!-- Kill forked JVMs that hang on shutdown sooner (default 30s) !-->
+                    <forkedProcessExitTimeoutInSeconds>5</forkedProcessExitTimeoutInSeconds>
                 </configuration>
                 <executions>
                     <execution>
@@ -541,7 +652,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-site-plugin</artifactId>
-                <version>3.12.1</version>
+                <version>3.22.0</version>
             </plugin>
             <!-- Code Coverage | Generate using Jacoco -->
             <plugin>
@@ -578,11 +689,11 @@
             <plugin>
                 <groupId>io.github.olamy.maven.plugins</groupId>
                 <artifactId>jacoco-aggregator-maven-plugin</artifactId>
-                <version>1.0.4</version>
+                <version>1.0.5</version>
                 <configuration>
                     <excludes>
-                        <exclude>siemens/**</exclude>       <!-- Exclude code generated from protobuf files in common.driver from coverage report -->
-                        <exclude>factory_x/**</exclude>     <!-- Exclude code generated from protobuf files in common.driver  from coverage report -->
+                        <exclude>siemens/**</exclude>       <!-- Exclude code generated from protobuf files in device-integration.driver from coverage report -->
+                        <exclude>factory_x/**</exclude>     <!-- Exclude code generated from protobuf files in device-integration.driver from coverage report -->
                         <exclude>**/*MapperImpl*</exclude>  <!-- Exclude generated mapper implementations of MapStruct !-->
                         <exclude>org/eclipse/slm/service_management/service/client/**</exclude> <!-- Exclude auto-generated client code -->
                         <exclude>org/eclipse/slm/service_management/model/**</exclude>          <!-- Exclude auto-generated client code -->
@@ -691,8 +802,10 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>flatten-maven-plugin</artifactId>
-                <version>1.2.7</version>
+                <version>1.10.1</version>
                 <configuration>
+                    <!-- ossrh keeps name, description, url, scm and developers, which Maven Central requires -->
+                    <flattenMode>ossrh</flattenMode>
                     <updatePomFile>true</updatePomFile>
                 </configuration>
                 <executions>
@@ -712,15 +825,21 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- Sources !-->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-source-plugin</artifactId>
+                <version>${maven.plugin.source}</version>
+                <executions>
+                    <execution>
+                        <id>attach-sources</id>
+                        <goals>
+                            <goal>jar-no-fork</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
-
-    <distributionManagement>
-        <repository>
-            <id>github-maven</id>
-            <name>GitHub Packages</name>
-            <url>https://maven.pkg.github.com/eclipse-slm/slm</url>
-        </repository>
-    </distributionManagement>
 
 </project>

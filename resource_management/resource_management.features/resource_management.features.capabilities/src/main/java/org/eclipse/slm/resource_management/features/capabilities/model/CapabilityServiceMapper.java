@@ -11,6 +11,7 @@ public interface CapabilityServiceMapper {
 
     CapabilityServiceMapper INSTANCE = Mappers.getMapper(CapabilityServiceMapper.class);
 
+    @Mapping(target = "id", source = "serviceId")
     @Mapping(target = "capabilityId", source = "capability.id")
     @Mapping(target = "capabilityClass", source = "capability.capabilityClass")
     CapabilityServiceDTO toDto(CapabilityService capabilityService);

@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>resource_management.features</artifactId>
+
+    <name>Eclipse SLM - resource_management.features</name>
     <packaging>pom</packaging>
 
     <parent>
@@ -17,6 +19,8 @@
         <module>resource_management.features.device-integration</module>
         <module>resource_management.features.importer</module>
         <module>resource_management.features.capabilities</module>
+        <module>resource_management.features.device-capabilities</module>
+        <module>resource_management.features.cluster-capabilities</module>
         <module>resource_management.features.metrics</module>
         <module>resource_management.features.profiler</module>
     </modules>

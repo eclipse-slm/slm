@@ -63,7 +63,7 @@ export default {
       }
     },
     watch: {
-      serviceOfferingVersionId: function(newId, oldId) {
+      serviceOfferingVersionId: function() {
         this.updateRequirements()
       }
     },

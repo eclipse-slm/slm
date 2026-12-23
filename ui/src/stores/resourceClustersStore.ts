@@ -1,16 +1,46 @@
 import ApiState from '@/api/apiState'
 import {defineStore} from "pinia";
-import {useProviderStore} from "@/stores/providerStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
+import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
+import type {
+    CapabilityServiceStatus,
+    Cluster,
+    ClusterMemberType,
+    GetCapabilities200ResponseInner,
+} from "@/api/resource-management/client";
+
+/** Cluster as shown in the UI, flattened from the Cluster model of the resource management API. */
+interface ResourceCluster {
+    id: string,
+    name: string,
+    project: string,
+    clusterType: string,
+    clusterMemberTypes: ClusterMemberType[],
+    nodeCount: number | string,
+    /** Member resources in the shape of the former Consul nodes (Node = hostname, Address = IP, ID = resource id) */
+    nodes: ClusterNode[],
+    memberMapping: Record<string, string>,
+    isManaged: boolean,
+    metaData: Record<string, string>,
+    namespace: string,
+    username: string,
+    status: CapabilityServiceStatus,
+}
+
+interface ClusterNode {
+    ID: string,
+    Node: string,
+    Address: string,
+}
 
 interface ResourcesClustersStoreState{
     apiState: number,
 
-    clusters: any[],
-    selectedClusterForDelete: any,
-    selectedClusterForScale: any,
-    availableClusterTypes: any[],
+    clusters: ResourceCluster[],
+    selectedClusterForDelete: ResourceCluster | null,
+    selectedClusterForScale: ResourceCluster | null,
+    availableClusterTypes: GetCapabilities200ResponseInner[],
 }
 
 export const useResourceClustersStore = defineStore('resourcesClustersStore', {
@@ -36,28 +66,30 @@ export const useResourceClustersStore = defineStore('resourcesClustersStore', {
         async getCluster () {
             try{
                 const response = await ResourceManagementClient.clusterApi.getClusterResources();
-                const receivedClusters: any[] = []
-                if (response.data && response.data.length > 0) {
-                    for (const i in response.data) {
-                        receivedClusters.push({
-                            id: response[i].id,
-                            name: response[i].metaData['cluster_name'] ? response[i].metaData['cluster_name'] : response[i].name,
-                            project: 'fabos',
-                            clusterType: response[i].clusterType,
-                            clusterMemberTypes: response[i].clusterMemberTypes,
-                            nodeCount: response[i].nodes.length > 0? response[i].nodes.length: 'externally managed',
-                            nodes: response[i].nodes,
-                            memberMapping: response[i].memberMapping,
-                            isManaged: response[i].managed,
-                            metaData: response[i].metaData,
-                            namespace: response[i].metaData['namespace'] ? response[i].metaData['namespace'] : '-',
-                            username: response[i].metaData['cluster_user'] ? response[i].metaData['cluster_user'] : '-',
-                            status: response[i].capabilityService.status
-                        })
+                const resources = useResourceDevicesStore().resources
+                const receivedClusters: ResourceCluster[] = (response.data ?? []).map((cluster: Cluster) => {
+                    const metaData = cluster.metaData ?? {}
+                    const nodes: ClusterNode[] = (cluster.memberResourceIds ?? []).map(resourceId => {
+                        const resource = resources.find(r => r.id === resourceId)
+                        return {ID: resourceId, Node: resource?.hostname ?? resourceId, Address: resource?.ip ?? ''}
+                    })
+                    return {
+                        id: cluster.id ?? '',
+                        name: metaData['cluster_name'] ? metaData['cluster_name'] : (cluster.name ?? ''),
+                        project: 'fabos',
+                        clusterType: cluster.clusterType ?? '',
+                        clusterMemberTypes: cluster.clusterMemberTypes ?? [],
+                        nodeCount: nodes.length > 0 ? nodes.length : 'externally managed',
+                        nodes: nodes,
+                        memberMapping: cluster.memberMapping ?? {},
+                        isManaged: cluster.managed ?? false,
+                        metaData: metaData,
+                        namespace: metaData['namespace'] ? metaData['namespace'] : '-',
+                        username: metaData['cluster_user'] ? metaData['cluster_user'] : '-',
+                        status: cluster.capabilityService?.status as CapabilityServiceStatus,
                     }
-
-                    this.clusters = receivedClusters
-                }
+                })
+                this.clusters = receivedClusters
             } catch (e) {
                 logRequestError(e)
                 return [];
@@ -80,8 +112,6 @@ export const useResourceClustersStore = defineStore('resourcesClustersStore', {
         },
 
         async updateStore () {
-            const providerStore = useProviderStore();
-
             return Promise.all([
                 this.getCluster(),
                 this.getClusterTypes()

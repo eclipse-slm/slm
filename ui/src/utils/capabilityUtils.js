@@ -5,10 +5,10 @@ export function useCapabilityUtils() {
 
   const getCapability = (capabilityId) => {
     try {
-      return capabilitiesStore.availableSingleHostCapabilities.find(
+      return capabilitiesStore.availableDeviceCapabilities.find(
           cap => cap.id === capabilityId
       );
-    } catch (e) {
+    } catch {
       return null;
     }
   };
@@ -21,18 +21,18 @@ export function useCapabilityUtils() {
       } else {
         return capability.actions["INSTALL"].configParameters;
       }
-    } catch (e) {
+    } catch {
       return [];
     }
   };
 
   const getCapabilitiesByCapabilityClass = (capabilityClass) => {
-    return capabilitiesStore.availableSingleHostCapabilities.filter(shc => shc.capabilityClass === capabilityClass)
+    return capabilitiesStore.availableDeviceCapabilities.filter(shc => shc.capabilityClass === capabilityClass)
   };
 
   const getUniqueCapabilityClasses = () => {
     return [...new Set(
-        capabilitiesStore.availableSingleHostCapabilities.map(shc => shc.capabilityClass)
+        capabilitiesStore.availableDeviceCapabilities.map(shc => shc.capabilityClass)
     )].sort();
   };
 

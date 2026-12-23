@@ -7,8 +7,8 @@ application:
 spring:
   autoconfigure:
     exclude:
-      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
-      - org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration
   application:
     name: resource_management_init
   config:
@@ -31,6 +31,16 @@ resource-management:
   url: ${resource-management.scheme}://${resource-management.host}:${resource-management.port}${resource-management.path}
   init-directories: init/
   api-key: your-resource-management-api-key
+
+### Capabilities init
+slm:
+  capabilities:
+    init:
+      # Failed entries of capabilities.json are retried with this interval until all succeeded
+      retry-interval: 10m
+      # Rewrites repository URLs of references, e.g. for a git mirror in air-gapped installations:
+      # <prefix>=<replacement>, comma separated, e.g. https://github.com/eclipse-slm/=https://git.internal/mirror/
+      repository-url-rewrites: ""
 
 ### Consul
 consul:

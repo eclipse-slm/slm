@@ -1,6 +1,7 @@
 package org.eclipse.slm.resource_management.features.profiler;
 
 import io.swagger.v3.oas.annotations.Operation;
+import org.eclipse.slm.resource_management.features.profiler.gitimport.ProfilerGitImportRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,22 +20,33 @@ public interface ProfilerRestApi {
     @Operation(summary = "Create Profiler")
     ResponseEntity<Profiler> createProfiler(@RequestBody ProfilerDTOApi profilerDTOApi);
 
+    @RequestMapping(value = "/import-from-git", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Import profiler definition from git repository",
+            description = "Reads the profiler definition (default profiler.json) of the given branch or tag and returns it "
+                    + "without storing it; store it with POST /profiler.")
+    ResponseEntity<ProfilerDTOApi> importProfilerFromGit(@RequestBody ProfilerGitImportRequest request);
+
     @RequestMapping(method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Get all Profiler")
+    @Operation(operationId = "getProfilers", summary = "Get all Profiler")
     @ResponseBody
     ResponseEntity<List<Profiler>> getProfiler();
 
     @RequestMapping(value = "/execute", method = RequestMethod.POST)
-    @Operation(summary = "Run all Profiler")
+    @Operation(operationId = "runAllProfilers", summary = "Run all Profiler")
     ResponseEntity<Void> runProfiler();
 
     @RequestMapping(value = "/{profilerId}", method = RequestMethod.GET)
-    @Operation(summary = "Get Profiler")
+    @Operation(operationId = "getProfiler", summary = "Get Profiler")
     ResponseEntity<Optional<Profiler>> getProfiler(@PathVariable(name = "profilerId") UUID profilerId);
 
     @RequestMapping(value = "/{profilerId}/execute", method = RequestMethod.POST)
-    @Operation(summary = "Run one Profiler")
+    @Operation(operationId = "runProfiler", summary = "Run one Profiler")
     ResponseEntity<Void> runProfiler(@PathVariable(name = "profilerId") UUID profilerId);
+
+    @RequestMapping(value = "/{profilerId}", method = RequestMethod.PUT)
+    @Operation(summary = "Update Profiler")
+    ResponseEntity<Profiler> updateProfiler(@PathVariable(name = "profilerId") UUID profilerId,
+                                            @RequestBody ProfilerDTOApi profilerDTOApi);
 
     @RequestMapping(value = "/{profilerId}", method = RequestMethod.DELETE)
     @Operation(summary = "Delete Profiler")

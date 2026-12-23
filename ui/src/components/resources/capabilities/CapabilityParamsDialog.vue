@@ -66,7 +66,7 @@
 </template>
 
 <script setup>
-import {toRef, ref, watch, computed, onMounted} from 'vue';
+import {toRef, ref, watch, computed} from 'vue';
 import { useCapabilityUtils } from '@/utils/capabilityUtils';
 import CapabilityParamsDialogInputField from "@/components/resources/capabilities/CapabilityParamsDialogInputField.vue";
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
@@ -90,7 +90,7 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['canceled', 'confirmed']);
+defineEmits(['canceled', 'confirmed']);
 
 const visible = toRef(props, 'showDialog');
 const parameterMap = ref({});
@@ -110,7 +110,7 @@ const onParameterValueChanged = (key, value) => {
 };
 
 // Initialize parameter map when dialog is shown
-watch(visible, (newValue, oldValue) => {
+watch(visible, (newValue) => {
   if (newValue === true) {
     initParamMap();
   }

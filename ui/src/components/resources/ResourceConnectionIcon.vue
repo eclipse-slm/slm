@@ -10,9 +10,12 @@
 <script>
   export default {
     name: 'ResourceConnectionIcon',
-    props: [
-      'resource',
-    ],
+    props: {
+      resource: {
+        type: Object,
+        required: true,
+      },
+    },
     data () {
       return {
         icon: '',

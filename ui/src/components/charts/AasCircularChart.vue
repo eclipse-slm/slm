@@ -4,7 +4,7 @@
       v-if="showBreadcrumbs"
       :filter-values="labelsForVSelect"
       :show-filter-selector="showFilterSelector"
-      @selectedFilterValuesChanged="onSelectedFilterValuesChanged"
+      @selected-filter-values-changed="onSelectedFilterValuesChanged"
     />
     <v-card-text v-if="chartType=='Pie'">
       <Pie
@@ -100,7 +100,7 @@ ChartJS.register(ArcElement, Tooltip, Legend)
             .filter(sm => sm.idShort === this.submodelIdShort)
       },
       targetSubmodelElementValues() {
-        let tsm = []
+        const tsm = []
 
         this.submodels.forEach(
             sm => {
@@ -116,7 +116,7 @@ ChartJS.register(ArcElement, Tooltip, Legend)
         return tsm
       },
       labels() {
-        let labelValues = new Set()
+        const labelValues = new Set()
         this.submodels.forEach(sm => {
           labelValues.add(sm.submodelElements[this.currentSubmodelElementKey].value)
         })
@@ -127,12 +127,12 @@ ChartJS.register(ArcElement, Tooltip, Legend)
         return labelValues
       },
       labelsForVSelect() {
-        let labelsWoUnknown = new Set(this.labels)
+        const labelsWoUnknown = new Set(this.labels)
         labelsWoUnknown.delete(this.unkownLabel)
         return [...labelsWoUnknown]
       },
       data() {
-        let data = []
+        const data = []
         this.labels.forEach(l => {
           if(l !== this.unkownLabel)
             data.push(

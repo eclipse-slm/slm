@@ -10,4 +10,8 @@ public class ResourceManagementImportBadRequestException extends RuntimeExceptio
         super(message);
     }
 
+    public ResourceManagementImportBadRequestException(String message, Throwable cause){
+        super(message, cause);
+    }
+
 }

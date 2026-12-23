@@ -63,16 +63,16 @@
             <base-subheading subheading="Notification states" />
 
             <base-material-alert
-              v-for="color in colors"
-              :key="color"
-              :color="color"
+              v-for="alertColor in colors"
+              :key="alertColor"
+              :color="alertColor"
               theme="dark"
               dismissible
             >
               <span
                 class="text-uppercase"
-                v-text="color"
-              /> — This is a regular alert made with the color of "{{ color }}"
+                v-text="alertColor"
+              /> — This is a regular alert made with the color of "{{ alertColor }}"
             </base-material-alert>
 
             <base-material-alert
@@ -103,8 +103,7 @@
             />
 
             <v-row
-              class="mt-n12"
-              justify="center"
+              class="mt-n12 justify-center"
             >
               <v-col
                 cols="10"
@@ -135,8 +134,7 @@
             />
 
             <v-row
-              class="mt-n12"
-              justify="center"
+              class="mt-n12 justify-center"
             >
               <v-col
                 cols="10"
@@ -247,7 +245,7 @@
           </v-icon>
         </v-card-title>
 
-        <v-card-text class="text-body-1 text-center">
+        <v-card-text class="text-body-large text-center">
           <v-row>
             <v-col
               cols="12"

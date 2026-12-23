@@ -9,20 +9,17 @@
       link="styles/typography"
     />
 
-    <v-row
-      align="center"
-      justify="center"
-    >
+    <v-row class="align-center justify-center">
       <v-col cols="12">
         <base-material-card
           color="green"
         >
           <template #heading>
-            <div class="text-h3 font-weight-light">
+            <div class="text-display-small font-weight-light">
               Material Dashboard Heading
             </div>
 
-            <div class="text-subtitle-1 font-weight-light">
+            <div class="text-body-large font-weight-light">
               Created using Roboto Font Family
             </div>
           </template>
@@ -35,7 +32,7 @@
               <v-row
                 v-for="(t, i) in typography"
                 :key="i"
-                align="center"
+                class="align-center"
               >
                 <v-col
                   cols="1"
@@ -83,6 +80,7 @@
   const small = 'Header with small subtitle'
 
   export default {
+    name: 'DashboardTypography',
     data: () => ({
       typography: {
         'display-4': ['Display 4', material, 'h1'],

@@ -15,7 +15,7 @@
       density="compact"
       rounded
       hide-details
-      @update:modelValue="filterServices()"
+      @update:model-value="filterServices()"
     />
 
     <!-- Dropdown to filter by Service Offering Category -->
@@ -32,7 +32,7 @@
       variant="outlined"
       hide-details
       multiple
-      @update:modelValue="filterServices()"
+      @update:model-value="filterServices()"
     />
     <!-- Dropdown to filter by Service Vendor -->
     <v-select
@@ -47,7 +47,7 @@
       density="compact"
       variant="outlined"
       hide-details
-      @update:modelValue="filterServices()"
+      @update:model-value="filterServices()"
     />
 
 
@@ -68,6 +68,7 @@ import {useServiceOfferingsStore} from "@/stores/serviceOfferingsStore";
 export default {
     name: 'ServiceOfferingOverviewToolbar',
     props: [],
+    emits: ['service-offerings-filtered'],
     setup(){
       const serviceOfferingsStore = useServiceOfferingsStore();
       return {serviceOfferingsStore};

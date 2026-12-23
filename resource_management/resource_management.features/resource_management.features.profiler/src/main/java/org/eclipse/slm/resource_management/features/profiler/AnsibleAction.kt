@@ -1,0 +1,112 @@
+package org.eclipse.slm.resource_management.features.profiler
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.fasterxml.jackson.annotation.JsonInclude
+import com.fasterxml.jackson.annotation.JsonTypeName
+import org.eclipse.slm.ansible_service.api.model.AnsibleActionDTO
+import org.eclipse.slm.ansible_service.api.model.ContainerResources
+import org.eclipse.slm.ansible_service.api.model.NamedSecretRef
+import org.eclipse.slm.ansible_service.api.model.VaultSecretRef
+import org.eclipse.slm.resource_management.common.actions.ActionParameter
+import org.eclipse.slm.resource_management.common.remote_access.ConnectionType
+import java.util.Locale
+
+/**
+ * Action that is executed as a job of the ansible_service: playbook [playbook] from git repository [repo] at [ref]
+ * (branch, tag or commit).
+ */
+@JsonTypeName("AnsibleAction")
+@JsonIgnoreProperties(ignoreUnknown = true)
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
+class AnsibleAction() : Action(AnsibleAction::class.java.simpleName) {
+
+    var repo: String = ""
+
+    var ref: String = ""
+
+    var playbook: String = ""
+
+    /** Runner image; null uses the default image of the ansible_service. */
+    var image: String? = null
+
+    /** Vault secrets exposed to the playbook as `slm_secrets.refs.<name>`. */
+    var secretRefs: List<NamedSecretRef> = emptyList()
+
+    /** Vault secret with the credentials for cloning [repo]; null for public repositories. */
+    var repoCredentialRef: VaultSecretRef? = null
+
+    var tokenAccess: Boolean = false
+
+    /** Job timeout; null falls back to the caller's default (see [toDto]). */
+    var timeoutMinutes: Int? = null
+
+    var resources: ContainerResources? = null
+
+    /** User input requested before the action runs (former AWX survey). */
+    var parameter: List<ActionParameter>? = null
+
+    constructor(repo: String, ref: String, playbook: String) : this() {
+        this.repo = repo
+        this.ref = ref
+        this.playbook = playbook
+    }
+
+    constructor(repo: String, ref: String, playbook: String, connectionTypes: Set<ConnectionType>)
+            : this(repo, ref, playbook) {
+        super.connectionTypes = HashSet(connectionTypes)
+    }
+
+    /**
+     * Maps the action to the job request model of the ansible_service. Connection types are sent as lowercase enum
+     * names (ssh, winssh, winrm, http, tcp), the names the ansible_service and the execution targets endpoint match on.
+     *
+     * @param defaultTimeoutMinutes used when the action itself defines no [timeoutMinutes]
+     */
+    @JvmOverloads
+    fun toDto(defaultTimeoutMinutes: Int? = null): AnsibleActionDTO = AnsibleActionDTO(
+        repo,
+        ref,
+        playbook,
+        image,
+        connectionTypes.map { it.name.lowercase(Locale.ROOT) }.toSet(),
+        secretRefs.toList(),
+        repoCredentialRef,
+        tokenAccess,
+        timeoutMinutes ?: defaultTimeoutMinutes,
+        resources
+    )
+
+    // Hibernate uses this to detect changes of the JSON column, so it has to cover every stored field.
+    // Null and empty parameter lists are stored the same way (NON_EMPTY) and therefore compare equal.
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is AnsibleAction) return false
+
+        return actionClass == other.actionClass &&
+                actionType == other.actionType &&
+                skipable == other.skipable &&
+                configParameters == other.configParameters &&
+                connectionTypes == other.connectionTypes &&
+                repo == other.repo &&
+                ref == other.ref &&
+                playbook == other.playbook &&
+                image == other.image &&
+                secretRefs == other.secretRefs &&
+                repoCredentialRef == other.repoCredentialRef &&
+                tokenAccess == other.tokenAccess &&
+                timeoutMinutes == other.timeoutMinutes &&
+                resources == other.resources &&
+                parameter.orEmpty() == other.parameter.orEmpty()
+    }
+
+    override fun hashCode(): Int {
+        return listOf(
+            actionClass, actionType, skipable, configParameters, connectionTypes, repo, ref, playbook, image,
+            secretRefs, repoCredentialRef, tokenAccess, timeoutMinutes, resources, parameter.orEmpty()
+        ).hashCode()
+    }
+
+    override fun toString(): String {
+        return "AnsibleAction(actionType=$actionType, repo='$repo', ref='$ref', playbook='$playbook')"
+    }
+}

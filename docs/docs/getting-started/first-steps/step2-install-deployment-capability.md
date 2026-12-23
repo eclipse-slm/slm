@@ -1,7 +1,3 @@
----
-permalink: /docs/getting-started/first-steps/step2/
----
-
 # Step 2: Install Docker deployment capability
 
 Now that we have added a device, a deployment capability to deploy services needs to be installed. Click on the green 

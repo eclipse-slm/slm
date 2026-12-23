@@ -17,6 +17,24 @@
           class="mt-2"
         >
           Do you want to delete '{{ cluster.clusterType }}' cluster '{{ cluster.name }}'?
+          <template v-if="cluster.status === 'FAILED'">
+            <v-checkbox
+              v-model="force"
+              class="mt-2"
+              color="error"
+              hide-details
+              label="Remove without uninstalling"
+            />
+            <v-alert
+              v-if="force"
+              type="warning"
+              variant="tonal"
+              density="compact"
+            >
+              The cluster is removed from SLM right away, without the uninstall job (e.g. if its members are
+              unreachable). What the cluster installed on reachable members stays there.
+            </v-alert>
+          </template>
         </v-card-text>
         <v-card-text v-else>
           <v-alert
@@ -94,6 +112,7 @@ export default {
         default: null
       }
     },
+    emits: ['canceled', 'confirmed'],
     setup(props){
       const active = toRef(props, 'showDialog')
       const serviceInstancesStore = useServiceInstancesStore();
@@ -101,6 +120,11 @@ export default {
       const {serviceOfferingById} = storeToRefs(serviceOfferingsStore)
       return{
         active, serviceInstancesStore, serviceOfferingById
+      }
+    },
+    data() {
+      return {
+        force: false
       }
     },
     computed: {
@@ -113,10 +137,15 @@ export default {
         return this.services.filter(svc => svc.resourceId === this.cluster.id)
       },
     },
+    watch: {
+      showDialog() {
+        this.force = false
+      }
+    },
     methods: {
       deleteCluster () {
         ResourceManagementClient.clusterApi
-            .deleteClusterResource(this.cluster.id)
+            .deleteClusterResource(this.cluster.id, this.force && this.cluster.status === 'FAILED')
             .then().catch(logRequestError);
         this.$emit('confirmed')
       },

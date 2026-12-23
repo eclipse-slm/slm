@@ -3,14 +3,14 @@ import { ref, computed, onMounted } from 'vue';
 import { useResourceDevicesStore } from "@/stores/resourceDevicesStore";
 import ResourceManagementClient from "@/api/resource-management/resource-management-client";
 import logRequestError from "@/api/restApiHelper";
-import CapabilitiesButton from "@/components/resources/capabilities/CapabilitiesButton.vue";
+import DeviceRowActions from "@/components/resources/capabilities/DeviceRowActions.vue";
 import CapabilityIcon from "@/components/resources/capabilities/CapabilityIcon.vue";
 import {storeToRefs} from "pinia";
 import FirmwareUpdateVersion from "@/components/updates/FirmwareUpdateVersion.vue";
 import ApiState from "@/api/apiState";
 import DeviceUtils from '@/utils/deviceUtils';
 import {useCapabilitiesStore} from "@/stores/capabilitiesStore";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import ResourcesDeleteDialog from "@/components/resources/ResourcesDeleteDialog.vue";
 import {useCapabilityUtils} from "@/utils/capabilityUtils";
 
@@ -34,7 +34,7 @@ const tableHeaders = [
   { title: 'IP', key: 'ip', value: 'ip', width: "5%" },
   { title: 'Location', key: 'location.name', value: 'location.name', width: "10%"},
   { title: 'Firmware', key: 'firmware', width: "10%" },
-  { title: 'Actions', value: 'actions', sortable: false, width: "5%" },
+  { title: 'Actions', value: 'actions', sortable: false, width: "5%", align: 'center' },
 ];
 
 const groupBy = ref([]);
@@ -60,6 +60,13 @@ const filteredResources = computed(() => {
   });
 });
 
+const tableItems = computed(() => {
+  return filteredResources.value.map(resource => ({
+    ...resource,
+    product: DeviceUtils.getProduct(resource.id),
+    manufacturer: DeviceUtils.getManufacturer(resource.id),
+  }));
+});
 
 const locations = computed(() => resourceDevicesStore.locations);
 const profiler = computed(() => resourceDevicesStore.profiler);
@@ -97,7 +104,7 @@ const resourcesHaveLocations = () => {
 };
 
 const runProfiler = () => {
-  ResourceManagementClient.profilerApi.runProfiler1().then().catch(logRequestError);
+  ResourceManagementClient.profilerApi.runAllProfilers().then().catch(logRequestError);
   $toast.info('Started Profiler for all devices.');
 };
 
@@ -112,9 +119,8 @@ const colorRowItem = (row) => {
 <template>
   <v-container fluid>
     <v-row
-      dense
-      class="ml-8 mb-8"
-      align="center"
+      density="compact"
+      class="ml-8 mb-8 align-center"
     >
       <v-col cols="4">
         <v-text-field
@@ -174,7 +180,7 @@ const colorRowItem = (row) => {
         <v-spacer />
       </v-col>
       <v-col cols="3">
-        <v-row justify="end">
+        <v-row class="justify-end">
           <v-btn
             class="mx-4"
             color="secondary"
@@ -206,21 +212,21 @@ const colorRowItem = (row) => {
             <span>Run all available <a href="https://eclipse-slm.github.io/slm/docs/usage/profiler/">profilers</a> on all devices</span>
           </v-tooltip>
           <v-btn
-              :disabled="selectedResourcesIds.length === 0"
-              class="mx-4"
-              color="secondary"
-              @click="showResourcesDeleteDialog = true"
+            :disabled="selectedResourcesIds.length === 0"
+            class="mx-4"
+            color="secondary"
+            @click="showResourcesDeleteDialog = true"
           >
             <v-icon
-                icon="mdi-delete"
-                color="white"
+              icon="mdi-delete"
+              color="white"
             />
             <ResourcesDeleteDialog
               :show="showResourcesDeleteDialog"
               :resource-ids="selectedResourcesIds"
               @completed="showResourcesDeleteDialog = false; selectedResourcesIds = [];"
               @canceled="showResourcesDeleteDialog = false"
-            ></ResourcesDeleteDialog>
+            />
           </v-btn>
         </v-row>
       </v-col>
@@ -228,17 +234,17 @@ const colorRowItem = (row) => {
 
     <v-data-table
       id="resource-table-devices"
+      v-model:sort-by="sortBy"
       :model-value="selectedResourcesIds"
-      @update:model-value="val => selectedResourcesIds = val"
       :headers="tableHeaders"
-      :items="filteredResources"
+      :items="tableItems"
       :search="searchResources"
-      :sort-by.sync="sortBy"
       item-key="id"
       :items-per-page="25"
       :loading="apiState === ApiState.LOADING || apiState === ApiState.UPDATING"
       show-select
       :row-props="colorRowItem"
+      @update:model-value="val => selectedResourcesIds = val"
       @click:row="setSelectedResource"
     >
       <template #group.header="{items, isOpen, toggle}">
@@ -254,13 +260,13 @@ const colorRowItem = (row) => {
 
       <template #item.product="{ item }">
         <div>
-          {{ DeviceUtils.getProduct(item.id) }}
+          {{ item.product }}
         </div>
       </template>
 
       <template #item.manufacturer="{ item }">
         <div>
-          {{ DeviceUtils.getManufacturer(item.id) }}
+          {{ item.manufacturer }}
         </div>
       </template>
 
@@ -273,9 +279,9 @@ const colorRowItem = (row) => {
           >
             <template #activator="{ props }">
               <CapabilityIcon
-                  v-if="capabilityServiceById(capabilityServiceId)"
-                  v-bind="props"
-                  :capability-service="capabilityServiceById(capabilityServiceId)"
+                v-if="capabilityServiceById(capabilityServiceId)"
+                v-bind="props"
+                :capability-service="capabilityServiceById(capabilityServiceId)"
               />
             </template>
             <span>Status: {{ capabilityServiceById(capabilityServiceId)?.status }}</span>
@@ -284,23 +290,23 @@ const colorRowItem = (row) => {
       </template>
 
       <template #item.configurationCapabilityServices="{ item }">
-      <div>
-        <v-tooltip
+        <div>
+          <v-tooltip
             v-for="capabilityServiceId in capabilityUtils.filterConfigurationCapabilityServices(item.capabilityServiceIds)"
             :key="capabilityServiceId"
             location="top"
-        >
-          <template #activator="{ props }">
-            <CapabilityIcon
+          >
+            <template #activator="{ props }">
+              <CapabilityIcon
                 v-if="capabilityServiceById(capabilityServiceId)"
                 v-bind="props"
                 :capability-service="capabilityServiceById(capabilityServiceId)"
-            />
-          </template>
-          <span>Status: {{ capabilityServiceById(capabilityServiceId)?.status }}</span>
-        </v-tooltip>
-      </div>
-    </template>
+              />
+            </template>
+            <span>Status: {{ capabilityServiceById(capabilityServiceId)?.status }}</span>
+          </v-tooltip>
+        </div>
+      </template>
 
       <template #item.firmware="{ item }">
         <FirmwareUpdateVersion
@@ -313,14 +319,9 @@ const colorRowItem = (row) => {
       <template
         #item.actions="{ item }"
       >
-        <v-row
-          class="ma-2"
-        >
-          <CapabilitiesButton :resourceId="item.id" />
-        </v-row>
+        <DeviceRowActions :resource-id="item.id" />
       </template>
     </v-data-table>
-
   </v-container>
 </template>
 

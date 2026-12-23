@@ -1,9 +1,14 @@
 name: Build and deploy docs
+# develop is deployed to / (the live site incl. landing page), every published release to /version/X.Y/.
+# main is not deployed: it would overwrite / with an older state.
 on:
   push:
     branches:
-      - main
       - develop
+  pull_request:
+    paths:
+      - docs/**
+      - .github/workflows/build-docs.yml
   release:
     types:
       - published
@@ -11,7 +16,7 @@ env:
   VERSION_PATH: /
 jobs:
   build-and-deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -20,27 +25,30 @@ jobs:
         run: echo VERSION_PATH=/version/$(echo $GITHUB_REF | cut -d / -f 3 | cut -d v -f 2- | cut -d . -f 1,2)/ >> $GITHUB_ENV
 
       - name: Checkout
-        uses: actions/checkout@v2.3.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Setup node
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
 
       - name: Install and Build 🔧
         run: |
           cd docs
-          yarn install
-          yarn build
+          npm ci
+          npm run build
 
       - name: Deploy
-        uses: JamesIves/github-pages-deploy-action@3.7.1
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: JamesIves/github-pages-deploy-action@v4
         with:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BRANCH: github-pages                          # The branch the action should deploy to
-          FOLDER: docs/.vitepress/dist                   # The folder the action should deploy
-          TARGET_FOLDER: ${{ env.VERSION_PATH }}
-          CLEAN: true                                   # Automatically remove deleted files from the deploy branch
-          CLEAN_EXCLUDE: '["version"]'
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: github-pages                          # The branch the action should deploy to
+          folder: docs/.vitepress/dist                  # The folder the action should deploy
+          target-folder: ${{ env.VERSION_PATH }}
+          clean: true                                   # Automatically remove deleted files from the deploy branch
+          clean-exclude: '["version"]'

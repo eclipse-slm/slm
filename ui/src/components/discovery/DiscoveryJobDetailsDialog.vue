@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import {toRef, computed, ref} from "vue";
+import {toRef, computed} from "vue";
 import {useDiscoveryStore} from "@/stores/discoveryStore";
 import {storeToRefs} from "pinia";
 import CustomDialog from "@/components/base/CustomDialog.vue";
 import RowWithLabel from "@/components/base/RowWithLabel.vue";
+import type {DiscoveryJobDTO} from "@/api/resource-management/client";
 
 const props = defineProps({
   show: {
@@ -12,6 +13,7 @@ const props = defineProps({
   },
   discoveryJobId: {
     type: String,
+    default: undefined
   }
 });
 
@@ -32,7 +34,7 @@ const tableHeaders = [
   { title: 'Firmware version', key: 'firmwareVersion', value: 'firmwareVersion' },
 ];
 
-const discoveryJob = computed<DiscoveryJob | undefined>(() =>
+const discoveryJob = computed<DiscoveryJobDTO | undefined>(() =>
     discoveryJobById.value(props.discoveryJobId)
 );
 
@@ -43,22 +45,21 @@ function closeDialog() {
 
 <template>
   <CustomDialog
-      :show="active"
-      title="Discovery job details"
-      cancel-button-label="Cancel"
-      width="50%"
-      @canceled="closeDialog"
+    :show="active"
+    title="Discovery job details"
+    cancel-button-label="Cancel"
+    width="50%"
+    @canceled="closeDialog"
   >
     <template #content>
-      <v-container v-if="active">
-        <RowWithLabel label="Discovered resources"></RowWithLabel>
+      <v-container v-if="active && discoveryJob">
+        <RowWithLabel label="Discovered resources" />
         <v-data-table
-            :headers="tableHeaders"
-            :items="discoveryJob.discoveryResult"
-            hide-default-footer
-            items-per-page="-1"
-        >
-        </v-data-table>
+          :headers="tableHeaders"
+          :items="discoveryJob.discoveryResult"
+          hide-default-footer
+          items-per-page="-1"
+        />
       </v-container>
     </template>
   </CustomDialog>

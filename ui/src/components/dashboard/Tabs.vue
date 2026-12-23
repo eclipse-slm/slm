@@ -23,10 +23,10 @@
 
             <base-material-tabs color="warning">
               <v-tab
-                v-for="(tab, i) in tabs"
+                v-for="(tabItem, i) in tabs"
                 :key="i"
               >
-                {{ tab }}
+                {{ tabItem }}
               </v-tab>
 
               <v-window-item>
@@ -102,11 +102,11 @@
               vertical
             >
               <v-tab
-                v-for="(tab, i) in tabs"
+                v-for="(tabItem, i) in tabs"
                 :key="i"
                 class="mb-1"
               >
-                {{ tab }}
+                {{ tabItem }}
               </v-tab>
 
               <v-window-item>
@@ -210,12 +210,14 @@
               vertical
             >
               <v-tab
-                v-for="(tab, i) in tabs2"
+                v-for="(tabItem, i) in tabs2"
                 :key="i"
                 class="mb-5"
               >
-                {{ tab.text }}
-                <v-icon v-text="tab.icon" />
+                {{ tabItem.text }}
+                <v-icon>
+                  {{ tabItem.icon }}
+                </v-icon>
               </v-tab>
 
               <v-window-item>
@@ -265,7 +267,7 @@
         cols="12"
         md="8"
       >
-        <div class="text-center text-h5 font-weight-light mb-12 pl-0">
+        <div class="text-center text-headline-medium font-weight-light mb-12 pl-0">
           Page Subcategories
         </div>
 
@@ -277,11 +279,13 @@
           icons-and-text
         >
           <v-tab
-            v-for="(tab, i) in tabs3"
+            v-for="(tabItem, i) in tabs3"
             :key="i"
           >
-            {{ tab.text }}
-            <v-icon v-text="tab.icon" />
+            {{ tabItem.text }}
+            <v-icon>
+              {{ tabItem.icon }}
+            </v-icon>
           </v-tab>
 
           <v-window-item
@@ -292,7 +296,7 @@
               <v-card class="mt-0 px-5">
                 <v-card-text>
                   <base-subheading subheading="Description about product">
-                    <p class="text-grey text-body-2 font-weight-light">
+                    <p class="text-grey text-body-medium font-weight-light">
                       More Information here
                     </p>
                   </base-subheading>
@@ -312,7 +316,7 @@
               <v-card class="mt-0 px-5">
                 <v-card-text>
                   <base-subheading subheading="Location of the product product">
-                    <p class="text-grey text-body-2 font-weight-light">
+                    <p class="text-grey text-body-medium font-weight-light">
                       More Information here
                     </p>
                   </base-subheading>
@@ -332,7 +336,7 @@
               <v-card class="mt-0 px-5">
                 <v-card-text>
                   <base-subheading subheading="Legal info of the product product">
-                    <p class="text-grey text-body-2 font-weight-light">
+                    <p class="text-grey text-body-medium font-weight-light">
                       More Information here
                     </p>
                   </base-subheading>
@@ -352,7 +356,7 @@
               <v-card class="mt-0 px-5">
                 <v-card-text>
                   <base-subheading heading="Help center">
-                    <p class="text-grey text-body-2 font-weight-light">
+                    <p class="text-grey text-body-medium font-weight-light">
                       More Information here
                     </p>
                   </base-subheading>

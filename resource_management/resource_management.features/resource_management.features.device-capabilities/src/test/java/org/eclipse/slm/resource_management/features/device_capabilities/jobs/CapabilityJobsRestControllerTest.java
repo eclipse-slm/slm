@@ -1,0 +1,156 @@
+package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
+
+import org.eclipse.slm.common.access.AccessControlService;
+import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
+import org.junit.jupiter.api.BeforeEach;
+import com.c4_soft.springaddons.security.oauth2.test.annotations.Claims;
+import com.c4_soft.springaddons.security.oauth2.test.annotations.OpenIdClaims;
+import com.c4_soft.springaddons.security.oauth2.test.annotations.StringArrayClaim;
+import com.c4_soft.springaddons.security.oauth2.test.annotations.WithMockJwtAuth;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(CapabilityJobsRestController.class)
+@ContextConfiguration(classes = { CapabilityJobsRestController.class })
+@AutoConfigureMockMvc(addFilters = false)
+@WithMockJwtAuth(claims = @OpenIdClaims(iss = "https://localhost/auth/realms/vfk", preferredUsername = "testUser123",
+        otherClaims = @Claims(stringArrayClaims = @StringArrayClaim(name = "groups", value = { "/users/u" }))))
+@ActiveProfiles("test")
+class CapabilityJobsRestControllerTest {
+
+    private final UUID resourceId = UUID.randomUUID();
+    private final UUID capabilityId = UUID.randomUUID();
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private CapabilityJobService capabilityJobService;
+
+    @MockitoBean
+    private AccessControlService accessControlService;
+
+    @BeforeEach
+    void callerHasAccessToTheResource() {
+        resourceAccess(true);
+    }
+
+    private void resourceAccess(boolean access) {
+        when(accessControlService.hasAccess(eq(AccessControlObjectType.RESOURCE), eq(resourceId), any()))
+                .thenReturn(access);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions installCapability() throws Exception {
+        return installCapability("/users/u");
+    }
+
+    private org.springframework.test.web.servlet.ResultActions installCapability(String fullPathOwnerGroupId) throws Exception {
+        return mockMvc.perform(put("/resources/" + resourceId + "/capabilities")
+                .with(csrf())
+                .param("capabilityId", capabilityId.toString())
+                .param("fullPathOwnerGroupId", fullPathOwnerGroupId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"));
+    }
+
+    private void initCapabilityJobThrows(RuntimeException exception) throws Exception {
+        doThrow(exception).when(capabilityJobService).initCapabilityJob(any(), eq(resourceId), eq(capabilityId),
+                anyBoolean(), anyMap(), anyBoolean(), anyString());
+    }
+
+    @Test
+    void installOfAlreadyInstalledCapabilityIsAConflict() throws Exception {
+        initCapabilityJobThrows(new CapabilityAlreadyInstalledException(resourceId, capabilityId, "docker"));
+
+        installCapability()
+                .andExpect(status().isConflict())
+                .andExpect(result -> assertThat(result.getResolvedException())
+                        .isInstanceOf(CapabilityAlreadyInstalledException.class));
+    }
+
+    @Test
+    void installWhileUncompletedCapabilityJobExistsIsAConflict() throws Exception {
+        initCapabilityJobThrows(new UncompletedCapabilityJobExistsException(resourceId, capabilityId, UUID.randomUUID(),
+                CapabilityJobState.INSTALLING));
+
+        installCapability().andExpect(status().isConflict());
+    }
+
+    @Test
+    void installOfCapabilityIsAccepted() throws Exception {
+        installCapability().andExpect(status().isOk());
+    }
+
+    @Test
+    void installForForeignOwnerGroupIsForbidden() throws Exception {
+        installCapability("/users/someone-else").andExpect(status().isForbidden());
+        verifyNoInteractions(capabilityJobService);
+    }
+
+    @Test
+    void installOnInaccessibleResourceIsNotFound() throws Exception {
+        resourceAccess(false);
+
+        installCapability().andExpect(status().isNotFound());
+        verifyNoInteractions(capabilityJobService);
+    }
+
+    @Test
+    void uninstallOnInaccessibleResourceIsNotFound() throws Exception {
+        resourceAccess(false);
+
+        uninstallCapability().andExpect(status().isNotFound());
+        verifyNoInteractions(capabilityJobService);
+    }
+
+    @Test
+    void uninstallOnAccessibleResourceIsAccepted() throws Exception {
+        uninstallCapability().andExpect(status().isOk());
+        verify(capabilityJobService).uninstallCapability(any(), eq(resourceId), eq(capabilityId));
+    }
+
+    @Test
+    void jobsOfInaccessibleResourceAreNotShown() throws Exception {
+        resourceAccess(false);
+
+        mockMvc.perform(get("/resources/" + resourceId + "/capabilities/jobs")).andExpect(status().isNotFound());
+        verifyNoInteractions(capabilityJobService);
+    }
+
+    @Test
+    void jobsOfAccessibleResourceAreShown() throws Exception {
+        mockMvc.perform(get("/resources/" + resourceId + "/capabilities/jobs")).andExpect(status().isOk());
+        verify(capabilityJobService).getCapabilityJobsOfResource(resourceId);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions uninstallCapability() throws Exception {
+        return mockMvc.perform(delete("/resources/" + resourceId + "/capabilities")
+                .with(csrf())
+                .param("capabilityId", capabilityId.toString()));
+    }
+}

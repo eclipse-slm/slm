@@ -5,7 +5,7 @@ import org.eclipse.slm.resource_management.features.capabilities.model.Capabilit
 import org.eclipse.slm.resource_management.features.capabilities.model.CapabilityType;
 import org.eclipse.slm.resource_management.features.capabilities.model.DeploymentCapability;
 import org.eclipse.slm.resource_management.features.capabilities.model.actions.*;
-import org.eclipse.slm.resource_management.features.capabilities.model.awx.AwxAction;
+import org.eclipse.slm.resource_management.features.capabilities.model.actions.AnsibleAction;
 
 import java.util.Arrays;
 import java.util.List;
@@ -13,23 +13,23 @@ import java.util.Map;
 import java.util.UUID;
 
 public class CapabilityUtilTestConfig {
-    private static Capability singleHostCapability = new DeploymentCapability(UUID.randomUUID());
+    private static Capability deviceCapability = new DeploymentCapability(UUID.randomUUID());
     private static String name = "Dummy";
     private static String logo = "mdi-dummy";
     private static List<CapabilityType> types = Arrays.asList(
             CapabilityType.SETUP,
             CapabilityType.DEPLOY
     );
-    private static AwxAction awxCapabilityAction = new AwxAction(
+    private static AnsibleAction capabilityAction = new AnsibleAction(
             "repo",
             "branch",
             "playbook"
     );
     private static Map<ActionType, Action> actions = Map.of(
-            ActionType.INSTALL, awxCapabilityAction,
-            ActionType.UNINSTALL, awxCapabilityAction,
-            ActionType.DEPLOY, awxCapabilityAction,
-            ActionType.UNDEPLOY, awxCapabilityAction
+            ActionType.INSTALL, capabilityAction,
+            ActionType.UNINSTALL, capabilityAction,
+            ActionType.DEPLOY, capabilityAction,
+            ActionType.UNDEPLOY, capabilityAction
     );
     private static List<DeploymentType> deploymentTypes = Arrays.asList(
             DeploymentType.DOCKER_CONTAINER,
@@ -62,16 +62,16 @@ public class CapabilityUtilTestConfig {
             "password", "pass"
     );
 
-    public static Capability getSingleHostCapability() {
-        singleHostCapability.setName(name);
-        singleHostCapability.setLogo(logo);
-        singleHostCapability.setType(types);
-        singleHostCapability.setActions(actions);
-        singleHostCapability.
+    public static Capability getDeviceCapability() {
+        deviceCapability.setName(name);
+        deviceCapability.setLogo(logo);
+        deviceCapability.setType(types);
+        deviceCapability.setActions(actions);
+        deviceCapability.
                 getActions()
                 .get(ActionType.INSTALL)
                 .setConfigParameters(capabilityConfigParamters);
 
-        return singleHostCapability;
+        return deviceCapability;
     }
 }

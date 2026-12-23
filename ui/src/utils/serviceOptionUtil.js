@@ -1,41 +1,19 @@
 import * as yup from "yup";
 
-function isEnvVarExisting (envVarKey, environmentVariables) {
-    for (const envVar of environmentVariables) {
-        if (envVar.key === envVarKey) {
-            return true
-        }
-    }
-    return false
-}
-
-function isServiceOptionExisting (serviceOptionKey, serviceOptionCategories) {
-    for (const serviceOptionCategory of serviceOptionCategories) {
-        for (const serviceOption of serviceOptionCategory.serviceOptions) {
-            if (serviceOption.key === serviceOptionKey) {
-                return true
-            }
-        }
-    }
-    return false
-}
-
-function deleteServiceOption (serviceOptionKey, serviceOptionCategories) {
-    for (const serviceOptionCategory of serviceOptionCategories) {
-        var i = serviceOptionCategory.serviceOptions.length
-        while (i--) {
-            if (serviceOptionCategory.serviceOptions[i].key === serviceOptionKey) {
-                serviceOptionCategory.serviceOptions.splice(i, 1)
-            }
-        }
-    }
-
-    return serviceOptionCategories
-}
-
 var serviceOptionMixin = {
     methods: {
-        getValidationRulesForServiceOption (serviceOption) {
+        /**
+         * @param definitionMode in the wizard 'required' means that whoever orders has to give a value, the default
+         *                       value itself stays optional there
+         */
+        getValidationRulesForServiceOption (serviceOption, definitionMode = false) {
+            // yup schemas are immutable: required() returns a new schema
+            // Values the backend fills in (generated UUIDs, system/deployment variables) and options the user cannot
+            // edit cannot be required from whoever orders
+            const filledByBackend = ['AUTO_GENERATED_UUID', 'SYSTEM_VARIABLE', 'DEPLOYMENT_VARIABLE']
+                .includes(serviceOption.valueType);
+            const isRequired = serviceOption.required && !definitionMode && serviceOption.editable !== false
+                && !filledByBackend;
             let rule = yup.string();
 
             switch (serviceOption.optionType) {
@@ -46,17 +24,18 @@ var serviceOptionMixin = {
 
                 case 'PORT':
                     rule = yup.number().integer().min(1).max(65536);
-                    if (serviceOption.required) {
-                        rule.required();
+                    if (isRequired) {
+                        rule = rule.required();
                     }
                     return rule;
 
                 case 'VOLUME':
-                    rule = yup.string().matches(new RegExp('^\\\\/$|(\\\\/[a-zA-Z_0-9-]+)+$'));
-                    if (serviceOption.required) {
-                        rule.required();
+                    // No format check: volumes are host paths as well as named volumes
+                    rule = yup.string();
+                    if (isRequired) {
+                        rule = rule.required();
                     }
-                    return;
+                    return rule;
 
                 default:
                     break;
@@ -94,8 +73,8 @@ var serviceOptionMixin = {
                     break;
             }
 
-            if (serviceOption.required) {
-                rule.required();
+            if (isRequired) {
+                rule = rule.required();
             }
 
             return rule;
@@ -103,4 +82,4 @@ var serviceOptionMixin = {
     },
 }
 
-export { isEnvVarExisting, isServiceOptionExisting, deleteServiceOption, serviceOptionMixin }
+export { serviceOptionMixin }

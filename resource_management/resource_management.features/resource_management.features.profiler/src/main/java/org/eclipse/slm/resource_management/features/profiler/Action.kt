@@ -5,7 +5,7 @@ import org.eclipse.slm.resource_management.common.remote_access.ConnectionType
 
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "actionClass")
 @JsonSubTypes(
-    JsonSubTypes.Type(value = AwxAction::class, name = "AwxAction"),
+    JsonSubTypes.Type(value = AnsibleAction::class, name = "AnsibleAction"),
 )
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)

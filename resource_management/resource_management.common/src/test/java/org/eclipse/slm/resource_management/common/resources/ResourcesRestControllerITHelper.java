@@ -1,8 +1,10 @@
 package org.eclipse.slm.resource_management.common.resources;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.module.kotlin.KotlinModule;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.module.kotlin.KotlinFeature;
+import tools.jackson.module.kotlin.KotlinModule;
 import org.eclipse.slm.resource_management.common.test_utils.AuthorizationHeaderRequestFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -33,10 +35,9 @@ public class ResourcesRestControllerITHelper {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        var objectMapper = new ObjectMapper();
-        KotlinModule kotlinModule = new KotlinModule.Builder()
+        var objectMapper = JsonMapper.builder()
+                .addModule(new KotlinModule.Builder().disable(KotlinFeature.StrictNullChecks).build())
                 .build();
-        objectMapper.registerModule(kotlinModule);
         var resource = objectMapper.readValue(responseContent, new TypeReference<ResourceDTO>(){});
 
         return resource;
@@ -51,10 +52,9 @@ public class ResourcesRestControllerITHelper {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        var objectMapper = new ObjectMapper();
-        KotlinModule kotlinModule = new KotlinModule.Builder()
+        var objectMapper = JsonMapper.builder()
+                .addModule(new KotlinModule.Builder().disable(KotlinFeature.StrictNullChecks).build())
                 .build();
-        objectMapper.registerModule(kotlinModule);
         var resources = objectMapper.readValue(responseContent, new TypeReference<List<ResourceDTO>>(){});
 
         return resources;

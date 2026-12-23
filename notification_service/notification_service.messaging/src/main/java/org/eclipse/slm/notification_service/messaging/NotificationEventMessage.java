@@ -23,6 +23,14 @@ public class NotificationEventMessage extends AbstractEventMessage<NotificationM
 
     private Object payload;
 
+    /**
+     * For JSON deserialization of received messages (see {@code MessageConverters.read}): the fields are set by
+     * their setters. Without it, the notification service could not read any notification message.
+     */
+    public NotificationEventMessage() {
+        super(EXCHANGE_NAME, ROUTING_KEY_PREFIX, NotificationMessageEventType.NOTIFY);
+    }
+
     public NotificationEventMessage(String userId,
                                     NotificationCategory category,
                                     NotificationSubCategory subCategory,

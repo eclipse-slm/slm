@@ -12,7 +12,7 @@
                   color="secondary"
                   theme="dark"
                   v-bind="props"
-                  @click.stop="ImageDialog = true"
+                  @click.stop
                 >
                   mdi-information
                 </v-icon>
@@ -29,7 +29,8 @@
             :item-title="item => `${item.address} (Username: ${item.username})`"
             :chips="multiple"
             :closable-chips="multiple"
-            @update:modelValue="onSelectedRepositoriesChanged"
+            :model-value="selectedRepositories"
+            @update:model-value="onSelectedRepositoriesChanged"
           />
         </v-col>
       </v-row>
@@ -44,7 +45,8 @@ import logRequestError from "@/api/restApiHelper";
 export default {
     name: 'ServiceRepositorySelect',
     props: {
-      value: {
+      // Ids of the selected repositories, always an array (also when `multiple` is false)
+      modelValue: {
         type: Array,
         default: () => []
       },
@@ -61,10 +63,17 @@ export default {
         default: false,
       },
     },
+    emits: ['update:modelValue'],
     data () {
       return {
         availableRepositories: [],
       }
+    },
+    computed: {
+      selectedRepositories () {
+        const selected = this.modelValue ?? []
+        return this.multiple ? selected : (selected[0] ?? null)
+      },
     },
     created () {
       this.loadRepositories()
@@ -72,9 +81,9 @@ export default {
     methods: {
       onSelectedRepositoriesChanged (selectedRepositories) {
         if (!Array.isArray(selectedRepositories)) {
-          selectedRepositories = [selectedRepositories]
+          selectedRepositories = selectedRepositories == null ? [] : [selectedRepositories]
         }
-        this.$emit('input', selectedRepositories)
+        this.$emit('update:modelValue', selectedRepositories)
       },
       loadRepositories () {
 

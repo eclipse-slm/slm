@@ -4,11 +4,12 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import org.springframework.format.annotation.DateTimeFormat
 import java.util.*
 
+/**
+ * A run of a discovery driver. The devices it found are stored separately as [DiscoveredResource]s.
+ */
 @Entity
 class DiscoveryJob {
 
@@ -30,11 +31,6 @@ class DiscoveryJob {
 
     @JsonProperty
     var state: DiscoveryJobState? = DiscoveryJobState.CREATED
-
-    @JsonProperty
-    @Column(columnDefinition = "LONGTEXT")
-    @JdbcTypeCode(SqlTypes.JSON)
-    var discoveryResult: MutableList<DiscoveredResource?>? = ArrayList<DiscoveredResource?>()
 
     constructor(driverId: String?) {
         this.driverId = driverId

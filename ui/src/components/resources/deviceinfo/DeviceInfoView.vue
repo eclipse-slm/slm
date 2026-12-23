@@ -3,6 +3,7 @@
     v-model="show"
     width="90%"
     height="90%"
+    scrollable
     @click:outside="onCloseButtonClicked"
   >
     <template #default="{}">
@@ -15,7 +16,14 @@
           color="primary"
           theme="dark"
         >
-          {{ resource.hostname }}
+          <v-toolbar-title>
+            {{ resource.hostname }}
+          </v-toolbar-title>
+          <v-spacer />
+          <v-btn
+            icon="mdi-close"
+            @click="onCloseButtonClicked"
+          />
         </v-toolbar>
 
         <v-card-text>
@@ -93,10 +101,10 @@
 
             <!-- Credentials -->
             <v-tabs-window-item
-                :value="4"
+              :value="4"
             >
               <DeviceInfoCredentialsView
-                  :resource-id="resource.id"
+                :resource-id="resource.id"
               />
             </v-tabs-window-item>
 
@@ -111,10 +119,10 @@
 
             <!-- Capabilities -->
             <v-tabs-window-item
-                :value="6"
+              :value="6"
             >
               <DeviceInfoCapabilitiesView
-                  :resource-id="resource.id"
+                :resource-id="resource.id"
               />
             </v-tabs-window-item>
 

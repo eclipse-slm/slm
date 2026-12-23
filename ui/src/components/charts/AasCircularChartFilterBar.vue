@@ -21,7 +21,7 @@
             v-model="selectedFilterValue"
             density="compact"
             :items="filterValues"
-            @update:modelValue="addFilterValueToSelectedValues"
+            @update:model-value="addFilterValueToSelectedValues"
           />
         </v-breadcrumbs-item>
       </div>
@@ -45,6 +45,7 @@
       },
       showFilterSelector: Boolean,
     },
+    emits: ['selectedFilterValuesChanged'],
     data() {
       return {
         selectedFilterValues: [],

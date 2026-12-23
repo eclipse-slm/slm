@@ -16,6 +16,7 @@
         />
 
         <v-autocomplete
+          v-if="isAdmin"
           v-model="addedDevelopers"
           :items="developersAvailableForSharing"
           label="Add developer"
@@ -48,6 +49,7 @@
                 <td>{{ developer.email }}</td>
                 <td>
                   <v-btn
+                    v-if="isAdmin"
                     class="ma-1"
                     color="error"
                     size="small"
@@ -66,6 +68,7 @@
         <v-divider />
 
         <v-btn
+          v-if="isAdmin"
           class="ma-1"
           color="secondary"
           align="right"
@@ -94,7 +97,6 @@ import {storeToRefs} from "pinia";
 import ServiceManagementClient from "@/api/service-management/service-management-client";
 import logRequestError from "@/api/restApiHelper";
 import updateToken from "@/utils/updateToken";
-import {globals} from "@/main";
 
 export default {
     name: 'ServiceVendorDevelopersTable',
@@ -124,6 +126,11 @@ export default {
         return this.userStore.userId
       },
 
+      // Only admins may add and remove developers
+      isAdmin() {
+        return this.userStore.userRoles.includes('slm-admin')
+      },
+
       tableHeaders () {
         return [
           { title: 'Username', value: 'username', sortable: true },
@@ -146,7 +153,7 @@ export default {
     watch: {
       serviceVendor: {
         immediate: true,
-        handler (newValue, oldValue) {
+        handler () {
           if (this.serviceVendor != null) {
             this.loadDevelopersOfServiceVendor()
             this.loadUsers()

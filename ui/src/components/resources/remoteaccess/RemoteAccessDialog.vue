@@ -2,7 +2,7 @@
 import ConfirmDialog from "@/components/base/ConfirmDialog.vue";
 import {ref, computed} from "vue";
 import logRequestError from "@/api/restApiHelper";
-import {useToast} from "vue-toast-notification";
+import {useToast} from "@/utils/toast";
 import {useUserStore} from "@/stores/userStore";
 import RemoteAccessForm from './RemoteAccessForm.vue';
 import {RemoteAccessFormData} from "@/components/resources/remoteaccess/RemoteAccessTypes";
@@ -45,8 +45,8 @@ const onConfirmClicked = async () => {
       await addRemoteAccess(props.resourceId, userStore.fullPathUserGroupId, remoteAccessFormData.value);
       $toast.info("Remote access successfully added");
       emit('confirmed');
-    } catch (e: any) {
-      $toast.error(e.message || 'Error creating remote access');
+    } catch (e: unknown) {
+      $toast.error((e instanceof Error ? e.message : '') || 'Error creating remote access');
     }
   } catch (e) {
     $toast.error("Error adding remote access");
@@ -59,15 +59,15 @@ const onConfirmClicked = async () => {
 
 <template>
   <confirm-dialog
-      :show="active"
-      title="Add remote access"
-      cancel-button-label="Cancel"
-      confirm-button-label="Add"
-      width="30%"
-      :confirmButtonDisabled="!remoteAccessFormData.isFormValid"
-      :confirm-loading="confirmLoading"
-      @canceled="$emit('canceled');"
-      @confirmed="onConfirmClicked"
+    :show="active"
+    title="Add remote access"
+    cancel-button-label="Cancel"
+    confirm-button-label="Add"
+    width="30%"
+    :confirm-button-disabled="!remoteAccessFormData.isFormValid"
+    :confirm-loading="confirmLoading"
+    @canceled="$emit('canceled');"
+    @confirmed="onConfirmClicked"
   >
     <template #content>
       <RemoteAccessForm

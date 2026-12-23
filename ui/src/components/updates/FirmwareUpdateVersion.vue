@@ -6,7 +6,7 @@ import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import {storeToRefs} from "pinia";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 
-const emit = defineEmits(['click']);
+defineEmits(['click']);
 
 const props = defineProps({
   resourceId: {
@@ -18,7 +18,7 @@ const props = defineProps({
 const resourceDevicesStore = useResourceDevicesStore();
 const {firmwareUpdateInformationOfResource} = storeToRefs(resourceDevicesStore)
 
-var loading = ref(false);
+const loading = ref(false);
 
 onMounted(() => {
   if (!firmwareUpdateInformationOfResource.value(props.resourceId)) {
@@ -42,20 +42,20 @@ onMounted(() => {
       />
     </div>
     <div v-else>
-      <v-row
+      <!-- Version and status icon side by side, centered in the column -->
+      <div
         v-if="firmwareUpdateInformationOfResource(props.resourceId)"
+        class="d-flex align-center justify-center ga-2 cursor-pointer"
         @click="$emit('click')"
       >
-        <v-col cols="8">
+        <span>
           {{ firmwareUpdateInformationOfResource(props.resourceId).currentFirmwareVersion?.version }}
-        </v-col>
-        <v-col cols="3">
-          <FirmwareUpdateStatusIcon
-            :firmware-update-status="firmwareUpdateInformationOfResource(props.resourceId).firmwareUpdateStatus"
-            @click="$emit('click')"
-          />
-        </v-col>
-      </v-row>
+        </span>
+        <FirmwareUpdateStatusIcon
+          :firmware-update-status="firmwareUpdateInformationOfResource(props.resourceId).firmwareUpdateStatus"
+          @click="$emit('click')"
+        />
+      </div>
     </div>
   </div>
 </template>

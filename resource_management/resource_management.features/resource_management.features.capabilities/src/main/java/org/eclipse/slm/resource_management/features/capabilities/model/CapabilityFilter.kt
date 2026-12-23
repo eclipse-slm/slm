@@ -17,8 +17,8 @@ class CapabilityFilter private constructor(
     }
 
     enum class CapabilityHostType {
-        SINGLE_HOST,
-        MULTI_HOST
+        DEVICE,
+        CLUSTER
     }
 
     @Override

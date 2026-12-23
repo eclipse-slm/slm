@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>service_management.service.client</artifactId>
+
+    <name>Eclipse SLM - service_management.service.client</name>
     <version>${revision}</version>
     <packaging>jar</packaging>
 
@@ -15,15 +17,21 @@
     </parent>
 
     <dependencies>
+        <!-- REST client helpers, declared here as they used to come in transitively through the Consul client !-->
+        <dependency>
+            <groupId>org.eclipse.slm</groupId>
+            <artifactId>common.restclient</artifactId>
+            <version>${slm.common.version}</version>
+        </dependency>
         <!-- Parent !-->
         <dependency>
             <groupId>org.eclipse.slm</groupId>
             <artifactId>common.parent.client</artifactId>
-            <version>${project.version}</version>
+            <version>${slm.common.version}</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.slm</groupId>
-            <artifactId>service_management.service.app</artifactId>
+            <artifactId>service_management.features.service_offerings.api</artifactId>
             <version>${project.version}</version>
             <scope>compile</scope>
         </dependency>

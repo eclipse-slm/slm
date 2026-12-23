@@ -2,8 +2,8 @@ package org.eclipse.slm.platform_management.service.client;
 
 import org.eclipse.slm.common.restclient.feign.auth.BearerTokenAuthRequestInterceptor;
 import org.eclipse.slm.platform_management.service.api.PlatformManagementApiConfig;
-import org.springframework.beans.factory.ObjectFactory;
-import org.springframework.boot.autoconfigure.http.HttpMessageConverters;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cloud.openfeign.support.FeignHttpMessageConverters;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.stereotype.Component;
 
@@ -11,14 +11,14 @@ import org.springframework.stereotype.Component;
 public class PlatformManagementClientFactory {
 
     private final LoadBalancerClient loadBalancerClient;
-    private final ObjectFactory<HttpMessageConverters> messageConverters;
+    private final ObjectProvider<FeignHttpMessageConverters> messageConverters;
 
     private final String platformManagementConsulServiceName = "platform-management";
 
     private final PlatformManagementCredentialsClient platformManagementCredentialsClient;
 
     public PlatformManagementClientFactory(LoadBalancerClient loadBalancerClient,
-                                           ObjectFactory<HttpMessageConverters> messageConverters,
+                                           ObjectProvider<FeignHttpMessageConverters> messageConverters,
                                            PlatformManagementCredentialsClient platformManagementCredentialsClient) {
         this.loadBalancerClient = loadBalancerClient;
         this.messageConverters = messageConverters;

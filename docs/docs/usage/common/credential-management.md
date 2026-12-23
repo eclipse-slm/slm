@@ -1,7 +1,3 @@
----
-permalink: /docs/usage/common/credential-management/
----
-
 # Credential Management
 
 This page describes the concept behind credential management in SLM and how to use it via the UI. The credential management provides a consistent way to:
@@ -28,6 +24,25 @@ to one domain entity. A credential can have multiple links and therefore be reus
 credential is considered as orphaned when no relevant business links remain. In SLM-specific rules, this may be further constrained (for example by remaining 
 link types or non-empty scopes).
 
+![Credential management data model](/img/model/Credential-Management_Data-model.svg)
+
+### Credential types
+
+| `credentialDataType` | Fields |
+|---|---|
+| `USERNAME_PASSWORD` | `username`, `password` |
+| `KEY_PAIR` | `privateKey`, `publicKey` |
+
+### Scopes
+
+Scopes restrict for which purpose a credential may be used:
+
+| Scope | Used for |
+|---|---|
+| `USER` | General purpose credentials of a user |
+| `REMOTE_ACCESS` | Remote access to devices (SSH, WinRM, …) |
+| `FIRMWARE_UPDATE` | Authentication against devices during [firmware updates](/docs/usage/resource-management/firmware-update) |
+
 ### Separation of concerns
 
 The concept separates responsibilities into three layers:
@@ -36,7 +51,7 @@ The concept separates responsibilities into three layers:
 - **Secret payload layer**: concrete credential data values
 - **Security/storage layer**: secret persistence and access control
 
-According to the model note, secret payload is stored in a Vault KV secret engine. The domain model references this data but does not expose internal 
+The secret payload is stored in the Vault KV secret engine `credentials`; read access is granted to the owner's group only. The domain model references this data but does not expose internal 
 Vault structure.
 
 ### Security principles
@@ -51,8 +66,17 @@ Credential Management follows these principles:
 
 Operationally, secret read access is stricter than metadata access.
 
+The following sequence shows how a credential is created:
+
+![Sequence: add credential](/img/model/Credential-Management_Sequence_Add-credential.svg)
+
+## API
+
+Credentials are managed via the Platform Management API under `https://<host>/platform-management/credentials`
+(list, create, update, delete, manage scopes and entity links). See [API](/docs/usage/common/api).
+
 ## Usage in UI
-The UI provides a centralized credentials section in the user profile. It allows users to search and filter credentials by scope, inspect metadata  and view
+The UI provides a centralized credentials section in the user profile. It allows users to search and filter credentials by scope, inspect metadata and view
 non-sensitive credential details in a structured way.
 ![User credentials overview](/img/figures/use/credential-management/user-credentials-overview.png)
 

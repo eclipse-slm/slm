@@ -5,6 +5,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>ui</artifactId>
+
+    <name>Eclipse SLM - ui</name>
     <version>${revision}</version>
     <packaging>pom</packaging>
 
@@ -25,6 +27,32 @@
             <plugin>
                 <groupId>io.fabric8</groupId>
                 <artifactId>docker-maven-plugin</artifactId>
+            </plugin>
+            <!-- Spec of the ansible service: part of the client artifact of eclipse-slm/slm-ansible-service -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.11.0</version>
+                <executions>
+                    <execution>
+                        <id>unpack-ansible-service-spec</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>unpack</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>org.eclipse.slm</groupId>
+                                    <artifactId>ansible_service.service.client</artifactId>
+                                    <version>${ansible.service.version}</version>
+                                    <includes>api-docs-for-ui.yaml</includes>
+                                    <outputDirectory>${project.build.directory}/ansible-service-spec</outputDirectory>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <!--  OpenAPI Generator | Backend REST Client Generation !-->
             <plugin>
@@ -104,6 +132,23 @@
                                 <interfacePrefix>NotificationService</interfacePrefix>
                             </additionalProperties>
                             <serverVariableOverrides>basePath=/notification-service/</serverVariableOverrides>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>ansible-service-client</id>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                        <configuration>
+                            <generatorName>typescript-axios</generatorName>
+                            <inputSpec>${project.build.directory}/ansible-service-spec/api-docs-for-ui.yaml</inputSpec>
+                            <output>${project.basedir}/src/api/ansible-service/client</output>
+                            <generateModels>true</generateModels>
+                            <additionalProperties>
+                                <supportsES6>true</supportsES6>
+                                <interfacePrefix>AnsibleService</interfacePrefix>
+                            </additionalProperties>
+                            <serverVariableOverrides>basePath=/ansible-service/</serverVariableOverrides>
                         </configuration>
                     </execution>
                 </executions>
