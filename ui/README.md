@@ -160,6 +160,8 @@ export default { light: { colors: { primary: '#123456' }, variables: {} }, dark:
 
 The former shape `{ colors, variables }` still works and applies to both modes.
 
+**`pageNotice.ts`** (`src/customization/pageNotice.ts`) is a component above the content of every page, e.g. a warning.
+
 **`product.ts`** (`src/customization/product.ts`) names the variant on the page "About SLM" and can add components with a
 version to its list.
 

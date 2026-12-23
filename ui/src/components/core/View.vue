@@ -5,6 +5,10 @@
       class="slm-page"
       :class="{'slm-page--tight': width > 0 && width < 800}"
     >
+      <component
+        :is="pageNotice"
+        v-if="pageNotice"
+      />
       <router-view />
     </div>
   </v-main>
@@ -15,6 +19,7 @@
 import {ref} from 'vue';
 import {useElementSize} from '@vueuse/core';
 import ResourceJobProposal from '@/components/production_windows/ResourceJobProposal.vue';
+import pageNotice from '@/customization/pageNotice';
 
 defineOptions({name: 'DashboardCoreView'});
 
