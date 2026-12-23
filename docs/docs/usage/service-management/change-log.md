@@ -22,7 +22,7 @@ published in the AAS of the service instance as the *ChangeLog* submodel.
 
 ## In the UI
 
-Open a service instance (**Services**, click the instance) and select the tab **Change log**: the newest entries first
+Open the page of a service instance (**Services**, click its name) and select the tab **Change log**: the newest entries first
 with time, action, who, version change and summary; *Load older entries* pages back, *Verify chain* checks the hash
 chain. Failed operations are shown in red.
 
