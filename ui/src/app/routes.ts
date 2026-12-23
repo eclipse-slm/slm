@@ -148,6 +148,7 @@ export const defaultRoutes: RouteRecordRaw[] = [
         name: 'Edit Service Offering',
         path: '/services/vendors/:serviceVendorId/offerings/:serviceOfferingId',
         component: () => import('@/pages/ServiceOfferingCreateOrEditPage.vue'),
+        meta: { developerPermissionRequired: true },
         props: route => ({
           editMode: true,
           serviceVendorId: route.params.serviceVendorId,
@@ -170,6 +171,7 @@ export const defaultRoutes: RouteRecordRaw[] = [
         name: 'Edit Service Offering Version',
         path: '/services/vendors/:serviceVendorId/offerings/:serviceOfferingId/versions/:serviceOfferingVersionId',
         component: () => import('@/pages/ServiceOfferingVersionCreateOrEditPage.vue'),
+        meta: { developerPermissionRequired: true },
         props: route => ({
           editMode: true,
           serviceVendorId: route.params.serviceVendorId,

@@ -38,7 +38,7 @@ directly in Keycloak have no SLM role.
   `USERMANAGEMENT_ADDITIONALASSIGNABLEROLES`, comma separated). The role has to exist in Keycloak.
 
 Users who are assigned as **developer** of a service vendor additionally see **Manage offerings** in the menu and can manage
-that vendor's offerings.
+that vendor's offerings. Administrators can manage the offerings of every vendor.
 
 ## Manage users in the UI
 

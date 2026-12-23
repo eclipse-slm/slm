@@ -16,7 +16,8 @@ router.beforeEach(async (to) => {
   await userStore.updateStore();
 
   if (to.meta.developerPermissionRequired) {
-    if (!userStore.isUserDeveloper) {
+    const vendorId = to.params.serviceVendorId;
+    if (!userStore.mayManageOfferings || (vendorId && !userStore.mayManageVendor(vendorId))) {
       return '/access_denied';
     }
   } else if (to.meta.adminPermissionRequired) {

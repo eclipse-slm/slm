@@ -531,6 +531,25 @@ outcome of the post-deployment verification is written to the [change log](./cha
 The service account is taken from the realm of the installation. An installation with several realms is not supported
 for these automatic jobs yet.
 
+## Who may change offerings
+
+| Who | May |
+|---|---|
+| Every signed-in user | See offerings, versions and bills of materials, order services |
+| Developers of a service vendor | Create, change and delete the offerings of this vendor and their versions, including requirements, files and bill of materials |
+| Administrators (`slm-admin`) | The same for every vendor |
+
+Service Management checks this for every request, everything else is refused with HTTP 403. An offering can only be moved
+to another vendor by someone who may change the offerings of both. A user who becomes developer of a vendor has to sign
+in again before it takes effect.
+
+With the API key of the service only offerings, versions and bills of materials with a given ID can be created or updated
+(`PUT`), which is what the initializer does.
+
+An offering from a Git repository belongs to the vendor the repository was added for. A different `serviceVendorId` in
+`fabos.yaml` is ignored (with a warning in the log). If the `id` in the file is the one of an existing offering of another
+vendor, the import is refused.
+
 ## Bill of materials
 
 A version can carry a bill of materials (BOM) as [CycloneDX](https://cyclonedx.org/) JSON document: the software
@@ -540,8 +559,9 @@ components, libraries, container images and, for AI services, machine learning m
 when the BOM itself is requested). Documents larger than `service-management.bill-of-materials.max-size` (default
 `5MB`, environment variable `SERVICE_MANAGEMENT_BILL_OF_MATERIALS_MAX_SIZE`) are rejected with HTTP 413.
 
-A BOM is a supply-chain statement about the version. Writing it is authorized like editing the version itself: every
-SLM user and API key may set or remove it (the version endpoints have no offering-specific write permission).
+A BOM is a supply-chain statement about the version, so only those who may change the version can set or remove it (see
+[Who may change offerings](#who-may-change-offerings)). In the UI open **Manage offerings**, edit the version and use the
+card **Bill of materials**; for a new version choose the file while creating it. Everybody can read it in the catalog.
 
 | Method | Path | Description |
 |---|---|---|
@@ -552,7 +572,7 @@ SLM user and API key may set or remove it (the version endpoints have no offerin
 A Git-based or imported offering references the BOM file with `version.bomFilename`. The version API shows with
 `hasBillOfMaterials` whether a version has one. In the UI the **Bill of materials** tab of the offering details lists
 the components (for machine learning models also task, architecture family, quantization and datasets of the model
-card) and uploads, downloads and removes the BOM.
+card) and downloads the BOM.
 
 The digital twin of a version with a BOM gets the submodel `BillOfMaterials` (id `BillOfMaterials-<version id>`,
 semantic ID `https://eclipse.dev/slm/aas/sm/BillOfMaterials`): a `File` element `BillOfMaterialsFile` with the

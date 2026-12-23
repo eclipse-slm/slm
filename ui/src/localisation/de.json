@@ -73,6 +73,13 @@
     "ParentSubmodelsSemanticIds": "Semantische Ids der übergeordneten Teilmodelle"
   },
   "BillOfMaterials": {
+    "Replace": "Ersetzen",
+    "ManageText": "Wird im Katalog angezeigt. Sobald die Version verwendet wird, kann sie nicht mehr ersetzt oder entfernt werden.",
+    "CreateText": "Optional. Wird im Katalog angezeigt und kann auch später ergänzt werden.",
+    "Stored": "Diese Version hat eine Stückliste.",
+    "RemoveTitle": "Stückliste entfernen?",
+    "RemoveText": "Der Katalog und der digitale Zwilling der Version zeigen sie dann nicht mehr an.",
+    "RemoveFailed": "Die Stückliste wurde nicht entfernt",
     "Title": "Stückliste (SBOM)",
     "None": "Diese Version hat keine Stückliste.",
     "Upload": "Hochladen",

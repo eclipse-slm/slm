@@ -1,44 +1,14 @@
 <template>
   <base-material-card :title="$t('BillOfMaterials.Title')">
     <template #after-heading>
-      <template v-if="bom != null">
-        <v-btn
-          prepend-icon="mdi-download"
-          @click="onDownloadClicked"
-        >
-          {{ $t('BillOfMaterials.Download') }}
-        </v-btn>
-        <v-btn
-          color="error"
-          variant="text"
-          prepend-icon="mdi-delete-outline"
-          @click="onRemoveClicked"
-        >
-          {{ $t('BillOfMaterials.Remove') }}
-        </v-btn>
-      </template>
-    </template>
-
-    <div class="d-flex flex-wrap align-center ga-3 mb-4">
-      <v-file-input
-        v-model="uploadFile"
-        accept=".json,application/json,application/vnd.cyclonedx+json"
-        prepend-icon=""
-        prepend-inner-icon="mdi-paperclip"
-        :label="$t('BillOfMaterials.File')"
-        class="slm-bom-file"
-        hide-details
-        :disabled="!serviceOfferingVersionId"
-      />
       <v-btn
-        prepend-icon="mdi-upload"
-        :color="uploadFile ? 'primary' : undefined"
-        :disabled="!uploadFile || !serviceOfferingVersionId"
-        @click="onUploadClicked"
+        v-if="bom != null"
+        prepend-icon="mdi-download"
+        @click="onDownloadClicked"
       >
-        {{ $t('BillOfMaterials.Upload') }}
+        {{ $t('BillOfMaterials.Download') }}
       </v-btn>
-    </div>
+    </template>
 
     <p
       v-if="summary == null"
@@ -97,7 +67,6 @@ export default {
   data () {
     return {
       bom: null,
-      uploadFile: null,
     }
   },
   computed: {
@@ -150,36 +119,10 @@ export default {
             })
         }).catch(logRequestError)
     },
-    async onUploadClicked () {
-      const file = Array.isArray(this.uploadFile) ? this.uploadFile[0] : this.uploadFile
-      if (!file) {
-        return
-      }
-      try {
-        const content = await file.text()
-        await this.api().setServiceOfferingVersionBillOfMaterials(this.serviceOffering.id, this.serviceOfferingVersionId, content)
-        this.$toast.info(this.$t('BillOfMaterials.Uploaded'))
-        this.uploadFile = null
-        this.loadBom()
-      } catch (error) {
-        this.$toast.error(this.$t('BillOfMaterials.UploadFailed') + ': ' + (error?.response?.data?.message ?? error))
-      }
-    },
     onDownloadClicked () {
       const content = typeof this.bom === 'string' ? this.bom : JSON.stringify(this.bom, null, 2)
       downloadBlob(content, `bom-${this.serviceOfferingVersionId}.cdx.json`, 'application/vnd.cyclonedx+json')
     },
-    onRemoveClicked () {
-      this.api().deleteServiceOfferingVersionBillOfMaterials(this.serviceOffering.id, this.serviceOfferingVersionId)
-        .then(() => {
-          this.$toast.info(this.$t('BillOfMaterials.Removed'))
-          this.loadBom()
-        }).catch(logRequestError)
-    },
   }
 }
 </script>
-
-<style lang="scss">
-.slm-bom-file { flex: 1 1 240px; max-width: 420px; }
-</style>

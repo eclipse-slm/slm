@@ -4,7 +4,7 @@
     :text="$t('catalog.text')"
   >
     <v-btn
-      v-if="userStore.isUserDeveloper"
+      v-if="userStore.mayManageOfferings"
       prepend-icon="mdi-pencil-outline"
       to="/services/vendors"
     >
@@ -17,7 +17,7 @@
       v-if="store.serviceOfferings.length === 0"
       icon="mdi-storefront-outline"
       :title="$t('catalog.empty')"
-      :text="$t(userStore.isUserDeveloper ? 'catalog.emptyDeveloper' : 'catalog.emptyText')"
+      :text="$t(userStore.mayManageOfferings ? 'catalog.emptyDeveloper' : 'catalog.emptyText')"
     />
     <template v-else>
       <service-offering-toolbar v-model="filter" />

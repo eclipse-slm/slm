@@ -211,8 +211,8 @@ const repositoryHeaders = computed(() => [
 async function load() {
   try {
     await store.getServiceVendors();
-    const {data} = await ServiceManagementClient.usersApi.getServiceVendorsOfUser(userStore.userId);
-    vendors.value = data.map(id => store.serviceVendorById(id)).filter(found => found !== undefined);
+    // The backend allows the same: administrators every vendor, others the vendors they develop for
+    vendors.value = store.serviceVendors.filter(({id}) => userStore.mayManageVendor(id));
     // With a single vendor there is nothing to choose
     const id = props.serviceVendorId || (vendors.value.length === 1 ? vendors.value[0].id : undefined);
     if (id && vendors.value.some(other => other.id === id)) {

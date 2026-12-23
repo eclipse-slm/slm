@@ -18,7 +18,7 @@ The menu on the left is divided into groups:
 | **Catalog** | The service catalog – deploy services from here | [Service Offerings](./service-management/service-offerings) |
 | **Services** | Your running service instances | [Service Offerings](./service-management/service-offerings#ordering-and-service-instances) |
 | **Rollouts** | Change a service on many devices, step by step | [Service Rollouts](./service-management/service-rollouts) |
-| **Manage offerings** | Manage the offerings of your vendor (developers only) | [Service Offerings](./service-management/service-offerings#creating-service-offerings) |
+| **Manage offerings** | Manage the offerings of your vendor (developers and admins only) | [Service Offerings](./service-management/service-offerings#creating-service-offerings) |
 | **Change requests** | Changes that need an approval before they run | [Change Requests](./service-management/change-requests) |
 | **Autonomy policies** | What agents may change without asking | [Autonomy Policies](./service-management/autonomy-policies) |
 | **Admin** | Components, service categories and vendors, capabilities, profilers, production windows, Ansible Service, change management, users and roles (admins only) | [Capabilities](./resource-management/capabilities), [Profiler](./resource-management/profiler), [Production Windows](./service-management/production-windows), [User Management](./common/user-management) |

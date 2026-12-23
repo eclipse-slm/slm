@@ -10,7 +10,7 @@ export function useNavigation() {
     const userStore = useUserStore();
     const items = computed(() => visibleNavItems(resolveNavItems(
         customizeNavigation(defaultNavigation),
-        {roles: userStore.userRoles, isDeveloper: userStore.isUserDeveloper},
+        {roles: userStore.userRoles, isDeveloper: userStore.mayManageOfferings},
         key => t(key),
     )));
     return {items};

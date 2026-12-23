@@ -468,6 +468,13 @@
     "ParentSubmodelsSemanticIds": "Parent Submodel Semantic Ids"
   },
   "BillOfMaterials": {
+    "Replace": "Replace",
+    "ManageText": "Shown in the catalog. Once the version is in use, it can no longer be replaced or removed.",
+    "CreateText": "Optional. Shown in the catalog, can also be added later.",
+    "Stored": "This version has a bill of materials.",
+    "RemoveTitle": "Remove the bill of materials?",
+    "RemoveText": "The catalog and the digital twin of the version no longer show it.",
+    "RemoveFailed": "The bill of materials was not removed",
     "Title": "Bill of materials",
     "None": "This version has no bill of materials.",
     "Upload": "Upload",
