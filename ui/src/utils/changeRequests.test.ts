@@ -101,6 +101,14 @@ describe('availableActions', () => {
         expect(availableActions(cr, approver, 'me').confirmReview).toBe(true)
         expect(availableActions({...cr, reviewStatus: 'CONFIRMED'}, approver, 'me').confirmReview).toBe(false)
         expect(availableActions(cr, operator, 'op').confirmReview).toBe(false)
+        expect(availableActions(cr, approver, 'requester').confirmReview).toBe(false)
+    })
+
+    it('offers the review of an emergency change to other administrators only', () => {
+        const cr = request({state: 'SUCCEEDED', reviewStatus: 'PENDING', type: 'EMERGENCY'})
+        expect(availableActions(cr, admin, 'me').confirmReview).toBe(true)
+        expect(availableActions(cr, admin, 'requester').confirmReview).toBe(false)
+        expect(availableActions(cr, approver, 'me').confirmReview).toBe(false)
     })
 
     it('offers nothing without permissions or for archived requests', () => {

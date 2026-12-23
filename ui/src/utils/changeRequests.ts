@@ -175,7 +175,9 @@ export function availableActions(
         raiseTo,
         withdraw: ['DRAFT', 'SUBMITTED', 'APPROVED'].includes(cr.state ?? '') && requesterOrAdmin,
         execute: cr.state === 'APPROVED' && !agent && (!!perms.operator || admin) && !settings?.executeOnApproval,
-        confirmReview: cr.reviewStatus === 'PENDING' && !agent && mayApproveClass,
+        // an emergency change is reviewed by another administrator, other changes by another approver of the class
+        confirmReview: cr.reviewStatus === 'PENDING' && !agent && !!userId && !isRequester
+            && (cr.type === 'EMERGENCY' ? admin : mayApproveClass),
     };
 }
 

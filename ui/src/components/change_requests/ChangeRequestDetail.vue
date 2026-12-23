@@ -57,7 +57,7 @@
       icon="mdi-eye-check-outline"
       :title="t('changes.reviewTitle')"
     >
-      {{ cr.reviewDueAt ? t('changes.reviewDue', {date: formatDateTime(cr.reviewDueAt)}) : t('changes.reviewText') }}
+      {{ reviewText }}
     </v-alert>
 
     <v-alert
@@ -473,6 +473,11 @@ let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
 const actions = computed(() =>
   availableActions(cr.value, store.permissions, userStore.userId, store.settings, store.riskClasses));
+const reviewText = computed(() => {
+  const key = cr.value?.type === 'EMERGENCY' ? 'changes.reviewEmergency' : 'changes.review';
+  const due = cr.value?.reviewDueAt;
+  return due ? t(`${key}Due`, {date: formatDateTime(due)}) : t(`${key}Text`);
+});
 const hasActions = computed(() => {
   const a = actions.value;
   return a.submit || a.approve || a.reject || a.withdraw || a.execute || a.confirmReview;

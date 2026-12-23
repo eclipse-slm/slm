@@ -128,6 +128,8 @@
   "reviewTitle": "Prüfung ausstehend",
   "reviewText": "Diese Änderung wurde automatisch genehmigt. Ein Mensch muss sie bestätigen.",
   "reviewDue": "Diese Änderung wurde automatisch genehmigt. Ein Mensch muss sie bis {date} bestätigen.",
+  "reviewEmergencyText": "Diese Notfalländerung lief ohne Genehmigung. Ein anderer Administrator muss sie prüfen.",
+  "reviewEmergencyDue": "Diese Notfalländerung lief ohne Genehmigung. Ein anderer Administrator muss sie bis {date} prüfen.",
   "execution": "Ausführung",
   "event": {
     "CREATED": "Erstellt",

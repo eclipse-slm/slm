@@ -128,6 +128,8 @@
   "reviewTitle": "Review pending",
   "reviewText": "This change was approved automatically. A person has to confirm it.",
   "reviewDue": "This change was approved automatically. A person has to confirm it by {date}.",
+  "reviewEmergencyText": "This emergency change ran without approval. Another administrator has to review it.",
+  "reviewEmergencyDue": "This emergency change ran without approval. Another administrator has to review it by {date}.",
   "execution": "Execution",
   "event": {
     "CREATED": "Created",
