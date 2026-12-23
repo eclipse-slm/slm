@@ -65,6 +65,21 @@ public class ResourceAccess {
         return existing;
     }
 
+    /**
+     * The given resources the caller may read, and those of the ids that are clusters (capability services) the caller
+     * has access to: a change of a cluster names the cluster itself besides its members.
+     */
+    public Set<UUID> readable(Collection<UUID> ids) {
+        var readable = new HashSet<>(this.readableForAas(ids));
+        if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken caller) {
+            var user = UserContext.fromJwt(caller);
+            ids.stream().filter(id -> !readable.contains(id))
+                    .filter(id -> accessControlService.hasAccess(AccessControlObjectType.CAPABILITY_SERVICE, id, user))
+                    .toList().forEach(readable::add);
+        }
+        return readable;
+    }
+
     private static boolean isResourceReader(JwtAuthenticationToken caller) {
         return caller.getAuthorities().stream().anyMatch(a -> ("ROLE_" + ROLE_RESOURCE_READER).equals(a.getAuthority()));
     }

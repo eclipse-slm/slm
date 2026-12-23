@@ -243,7 +243,8 @@ public class ResourceJobGate {
     /**
      * The change request of the job was approved: from now on it waits for its production windows like any other job.
      * {@link GatedResourceJobRunner} asks the service management for the approval itself right before the start, so
-     * this call alone starts nothing. Repeating it for the same change request changes nothing.
+     * this call alone starts nothing. Repeating it for the same change request changes nothing. An emergency change
+     * request replaces the jobs that wait for a production window of the same resources.
      *
      * @throws ResponseStatusException 409 if the job does not await approval, or another job waits for a resource
      */
@@ -255,6 +256,9 @@ public class ResourceJobGate {
         if (job.getState() != GatedResourceJobState.AWAITING_APPROVAL) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Gated job '" + job.getId() + "' is "
                     + job.getState() + " and does not await approval");
+        }
+        if (this.waitingFor(job.getResourceIds()).isPresent() && this.isEmergency(job, changeRequestId)) {
+            this.replaceWaiting(job.getResourceIds(), changeRequestId);
         }
         this.checkNoneWaits(job.getResourceIds());
         var states = job.getResourceIds().stream().map(this.productionWindows::stateOf)
@@ -301,7 +305,8 @@ public class ResourceJobGate {
     /**
      * Like {@link #decide(ResourceOperation, String)} for a job of an approved plan: instead of the change control
      * setting, the change request has to be approved, being executed and for exactly this plan, and the plan has to
-     * contain the job. An emergency change request skips the production windows. The approval is not used up: every
+     * contain the job. An emergency change request skips the production windows and replaces the jobs that wait for them on
+     * the same resources. The approval is not used up: every
      * step of the plan asks again.
      *
      * @param subjectId {@link ResourceChangePlan.Item#subjectId} of the resources in the plan
@@ -329,7 +334,11 @@ public class ResourceJobGate {
         }
         available("rights of the requester",
                 () -> this.requesterRights.checkApproved(plan.requesterId(), operation.resourceIds()));
-        return this.startOf(operation, approval == ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY)
+        var emergency = approval == ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY;
+        if (emergency) {
+            this.replaceWaiting(operation.resourceIds(), changeRequestId);
+        }
+        return this.startOf(operation, emergency)
                 .orElseGet(JobStartDecision.StartNow::new);
     }
 
@@ -367,6 +376,34 @@ public class ResourceJobGate {
             // Class name only and no cause: messages of client exceptions may contain tokens
             throw new JobCheckUnavailableException("The " + check + " could not be checked ("
                     + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private boolean isEmergency(GatedResourceJob job, UUID changeRequestId) {
+        try {
+            return this.approvals.approvalOf(changeRequestId, targetRefOf(job), job.getContentHash())
+                    == ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY;
+        } catch (RuntimeException e) {
+            // Class name only and no cause: messages of client exceptions may contain tokens
+            LOG.warn("Cannot ask whether change request [id='{}'] is an emergency ({}), waiting jobs are kept",
+                    changeRequestId, e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** Cancels the jobs that wait for a production window; one that is starting already is left alone. */
+    private void replaceWaiting(Collection<UUID> resourceIds, UUID emergencyChangeRequestId) {
+        for (var other : this.repository.findByState(GatedResourceJobState.WAITING)) {
+            if (Collections.disjoint(other.getResourceIds(), resourceIds)
+                    || emergencyChangeRequestId.equals(other.getChangeRequestId())) {
+                continue;
+            }
+            try {
+                this.finish(other, GatedResourceJobState.CANCELLED, "Replaced by emergency change request '"
+                        + emergencyChangeRequestId + "'");
+            } catch (OptimisticLockingFailureException e) {
+                LOG.info("Gated job [id='{}'] is starting or changed meanwhile, not replaced", other.getId());
+            }
         }
     }
 

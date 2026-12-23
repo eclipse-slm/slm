@@ -442,6 +442,41 @@ class GatedResourceJobJpaTest {
     }
 
     @Test
+    void emergencyReplacesAWaitingJobOfTheSameResource() {
+        var waiting = waiting();
+        assertThatThrownBy(() -> gate.approved(unapproved(), UUID.randomUUID()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(stored(waiting).getState()).isEqualTo(GatedResourceJobState.WAITING);
+
+        approval = ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY;
+        var changeRequest = UUID.randomUUID();
+        var job = gate.approved(unapproved(), changeRequest);
+        assertThat(stored(waiting).getState()).isEqualTo(GatedResourceJobState.CANCELLED);
+        assertThat(stored(waiting).getFailure()).contains(changeRequest.toString());
+        assertThat(stored(waiting).getPayload()).isNull();
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
+        assertThat(started).hasSize(1);
+    }
+
+    @Test
+    void nothingIsReplacedIfTheEmergencyIsNotConfirmedOrTheOtherJobIsStarting() {
+        var waiting = waiting();
+        approval = null;
+        assertThatThrownBy(() -> gate.approved(unapproved(), UUID.randomUUID()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(stored(waiting).getState()).isEqualTo(GatedResourceJobState.WAITING);
+
+        waiting = stored(waiting);
+        waiting.setState(GatedResourceJobState.STARTING);
+        repository.saveAndFlush(waiting);
+        approval = ResourceChangeApprovals.Approval.EXECUTING_EMERGENCY;
+        assertThatThrownBy(() -> gate.approved(unapproved(), UUID.randomUUID()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(stored(waiting).getState()).isEqualTo(GatedResourceJobState.STARTING);
+    }
+
+    @Test
     void approvalIsAskedAgainWhileTheJobWaits() {
         var job = gate.approved(unapproved(), UUID.randomUUID());
         window(member, true);
