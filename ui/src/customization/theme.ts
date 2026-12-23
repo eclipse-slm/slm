@@ -39,6 +39,8 @@ const dark = {
         surface: '#13222C',
         'on-background': '#E6EFF4',
         'on-surface': '#E6EFF4',
+        // Knob of a switch
+        'surface-bright': '#E6EFF4',
         primary: '#00A0E3',
         'on-primary': '#04202E',
         secondary: '#5CC4F0',
