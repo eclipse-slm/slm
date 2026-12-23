@@ -106,6 +106,12 @@
           >
             <template #after-heading>
               <v-btn
+                prepend-icon="mdi-account-multiple-outline"
+                @click="developersOf = vendor"
+              >
+                {{ $t('catalog.vendors.developers') }}
+              </v-btn>
+              <v-btn
                 prepend-icon="mdi-pencil-outline"
                 @click="dialog = 'vendor'"
               >
@@ -117,10 +123,13 @@
               {{ vendor.id }}
             </p>
           </base-material-card>
-          <service-vendors-developers-table :service-vendor="vendor" />
         </div>
       </div>
 
+      <service-vendor-developers-table
+        :service-vendor="developersOf"
+        @closed="developersOf = null"
+      />
       <service-offering-create-dialog
         :show="dialog === 'offering'"
         :service-vendor-id="vendor.id"
@@ -167,7 +176,7 @@ import ServiceOfferingTable from '@/components/service_offerings/ServiceOffering
 import ServiceOfferingCreateDialog from '@/components/service_offerings/dialogs/ServiceOfferingCreateDialog.vue';
 import ServiceRepositoryCreateDialog from '@/components/service_vendors/ServiceRepositoryCreateDialog.vue';
 import ServiceVendorCreateOrEditDialog from '@/components/service_vendors/ServiceVendorCreateOrEditDialog.vue';
-import ServiceVendorsDevelopersTable from '@/components/service_vendors/ServiceVendorDevelopersTable.vue';
+import ServiceVendorDevelopersTable from '@/components/service_vendors/ServiceVendorDevelopersTable.vue';
 import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
 import {useUserStore} from '@/stores/userStore';
 import {errorMessage} from '@/utils/changeRequests';
@@ -194,6 +203,8 @@ const vendor = ref<ServiceVendor>();
 const offerings = ref<ServiceOfferingDTOApi[] | null>(null);
 const repositories = ref<Repository[]>([]);
 const dialog = ref<'offering' | 'repository' | 'vendor' | null>(null);
+/** The dialog with the developers is open while it is set */
+const developersOf = shallowRef<ServiceVendor | null>(null);
 const toDelete = shallowRef<ToDelete | null>(null);
 const deleting = ref(false);
 const offeringTable = useTemplateRef<{updateExpanded: () => void}>('offeringTable');

@@ -241,6 +241,7 @@
     "text": "Offerings, versions and registries of your service vendors.",
     "select": "Service vendor",
     "choose": "Select a service vendor",
+    "developers": "Developers",
     "chooseText": "Select above whose offerings you want to manage.",
     "none": "No service vendor",
     "noneText": "An administrator can add you as developer of a vendor.",

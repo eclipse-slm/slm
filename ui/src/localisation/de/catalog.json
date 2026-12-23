@@ -241,6 +241,7 @@
     "text": "Angebote, Versionen und Registries deiner Service-Anbieter.",
     "select": "Service-Anbieter",
     "choose": "Service-Anbieter wählen",
+    "developers": "Entwickler",
     "chooseText": "Wähle oben aus, wessen Angebote du verwalten möchtest.",
     "none": "Kein Service-Anbieter",
     "noneText": "Ein Administrator kann dich als Entwickler eines Anbieters eintragen.",
