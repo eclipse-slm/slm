@@ -19,7 +19,7 @@
       :key="service.id"
       prepend-icon="mdi-apps"
       :to="{path: '/services/instances', query: {service: service.id}}"
-      :title="service.metaData?.service_name ?? service.id"
+      :title="serviceName(service)"
       :subtitle="service.ports?.length ? `:${service.ports.join(', :')}` : undefined"
     />
   </v-list>
@@ -27,9 +27,11 @@
 
 <script setup lang="ts">
 import {computed} from 'vue';
+import {useServiceName} from '@/components/services/useServiceName';
 import {useServiceInstancesStore} from '@/stores/serviceInstancesStore';
 
 const props = defineProps<{resourceId: string}>();
 const serviceInstancesStore = useServiceInstancesStore();
+const serviceName = useServiceName();
 const services = computed(() => serviceInstancesStore.services.filter(({resourceId}) => resourceId === props.resourceId));
 </script>

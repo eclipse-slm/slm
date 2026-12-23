@@ -83,46 +83,49 @@
         :facets="facets"
         @update:filter="setFilter"
       />
-      <div :class="{'slm-devices-split': preview}">
-        <div class="slm-devices-main">
-          <DeviceBulkBar
-            v-model:selected="selected"
-            :total="page.total"
-            :filter="filter"
-            @done="load()"
-          />
-          <base-empty-state
-            v-if="page.total === 0"
-            icon="mdi-magnify-close"
-            :title="$t('devices.noMatch')"
-            :text="$t('devices.noMatchText')"
-          >
-            <v-btn @click="setFilter({})">
-              {{ $t('devices.showAll') }}
-            </v-btn>
-          </base-empty-state>
-          <ResourcesTableDevices
-            v-else
-            v-model:selected="selected"
-            :items="page.items"
-            :total="page.total"
-            :page="page.page"
-            :size="page.size"
-            :sort="request.sort"
-            :direction="request.direction"
-            :loading="loading"
-            :active="preview?.id"
-            @open="open"
-            @sort="setSort"
-            @page="setPage"
-          />
-        </div>
+      <div class="slm-devices-main">
+        <DeviceBulkBar
+          v-model:selected="selected"
+          :total="page.total"
+          :filter="filter"
+          @done="load()"
+        />
+        <base-empty-state
+          v-if="page.total === 0"
+          icon="mdi-magnify-close"
+          :title="$t('devices.noMatch')"
+          :text="$t('devices.noMatchText')"
+        >
+          <v-btn @click="setFilter({})">
+            {{ $t('devices.showAll') }}
+          </v-btn>
+        </base-empty-state>
+        <ResourcesTableDevices
+          v-else
+          v-model:selected="selected"
+          :items="page.items"
+          :total="page.total"
+          :page="page.page"
+          :size="page.size"
+          :sort="request.sort"
+          :direction="request.direction"
+          :loading="loading"
+          :active="preview?.id"
+          @open="open"
+          @sort="setSort"
+          @page="setPage"
+        />
+      </div>
+      <Transition name="slm-preview">
         <DevicePreview
           v-if="preview"
           :device="preview"
+          :first="previewIndex === 0"
+          :last="previewIndex === page.items.length - 1"
           @close="previewId = undefined"
+          @step="step"
         />
-      </div>
+      </Transition>
     </template>
   </template>
 
@@ -139,7 +142,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref, watch} from 'vue';
+import {computed, nextTick, ref, watch} from 'vue';
 import {useI18n} from 'vue-i18n';
 import {useRoute, useRouter} from 'vue-router';
 import type {DeviceItem} from '@/api/resource-management/resourceQueryApi';
@@ -178,6 +181,12 @@ const showCreateDialog = ref(route.query.add === '1');
 const selected = ref(new Set<string>());
 const previewId = ref<string>();
 const preview = computed(() => (narrow.value ? undefined : page.value?.items.find(({id}) => id === previewId.value)));
+const previewIndex = computed(() => page.value?.items.findIndex(({id}) => id === previewId.value) ?? -1);
+
+function step(by: number) {
+  previewId.value = page.value?.items[previewIndex.value + by]?.id ?? previewId.value;
+  void nextTick(() => document.querySelector('.slm-devices__row--active')?.scrollIntoView({block: 'nearest'}));
+}
 
 const view = computed(() => (route.query.view === 'locations' ? 'locations' : 'list'));
 const setView = (value: string) => router.replace({query: value === 'locations' ? {view: value} : {}});
@@ -195,7 +204,7 @@ function open(device: DeviceItem) {
   if (narrow.value) {
     router.push(`/resources/instances/${device.id}`);
   } else {
-    previewId.value = device.id;
+    previewId.value = previewId.value === device.id ? undefined : device.id;
   }
 }
 
@@ -228,5 +237,4 @@ void useCapabilitiesStore().updateStore();
 
 <style lang="scss">
 .slm-devices-main { display: grid; gap: 12px; align-content: start; grid-template-columns: minmax(0, 1fr); }
-.slm-devices-split { display: grid; gap: var(--slm-gap); align-items: start; grid-template-columns: minmax(0, 1fr) 320px; }
 </style>
