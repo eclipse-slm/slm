@@ -119,13 +119,6 @@ an RC or release fails while one is left.
 | slm-ansible-service, information-receiving-service, slm-monitoring-prometheus-aas | `gh release create X.Y.Z --verify-tag --generate-notes` after the tag |
 | Roles, capabilities, profilers | None: they are referenced by tag only |
 
-### Release notes of 1.5.0
-
-- Must include the note from the
-  [slm-installer README](https://github.com/eclipse-slm/slm-installer#installations-with-installer-images-before-2026-12-12):
-  installer images built before 2026-12-12 (including all releases up to 1.4.0) logged passwords, tokens and client
-  secrets in plain text, so existing installations should remove the old installer containers and their logs.
-
 ## Notes on the build chain
 
 - The installer images `ghcr.io/eclipse-slm/slm-installer/*` carry the SLM version as tag and install the collection
