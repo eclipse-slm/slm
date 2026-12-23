@@ -107,6 +107,9 @@ an RC or release fails while one is left.
        via `build-docs.yml`), short releases in slm-installer and ansible-collection-slm (if it got a new version).
 4. [ ] Merge `main` back into `develop` (keep `1.6.0-SNAPSHOT`).
 5. [ ] Patch releases (`1.5.1`) are made from `release/1.5.0` of slm and slm-installer with the same steps.
+6. [ ] Keep the release branches (`release/1.5.0` of slm and slm-installer, `release/1.2.0` of the collection) as
+       maintenance branches while 1.5.x can still get patches; delete them after the next minor release (`1.6.0`) when
+       no further 1.5.x patch is planned. The tags stay; a later fix branches again from the release tag (`1.5.0`, `1.2.6`).
 
 ### GitHub releases
 
