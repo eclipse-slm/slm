@@ -132,6 +132,9 @@ public class ImporterService {
                     // group is the one chosen for the import, which need not be a group of the importing user.
                     this.resourcesManager.setLocationOfResource(addedResource.getId(), device.locationId, new UserContext(java.util.Set.of(), true, userAccessToken));
                 }
+            } catch (ResponseStatusException e) {
+                LOG.warn("Import of device '{}' (resource '{}') rejected: {}", device.hostname, device.resourceId, e.getReason());
+                throw e;
             } catch (Exception e) {
                 LOG.error("Failed to import device '{}' (resource '{}')", device.hostname, device.resourceId, e);
                 throw new ResourceManagementImportRuntimeException(

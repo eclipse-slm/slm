@@ -77,6 +77,10 @@ public class FirmwareUpdateManager {
 
     private final ResourceCredentialsManager resourceCredentialsManager;
 
+    /** Internal hosts firmware files may be downloaded from; public hosts are always allowed. */
+    @Value("${firmware-update.download.allowed-hosts:}")
+    private List<String> downloadAllowedHosts = List.of();
+
     public FirmwareUpdateManager(@Value("${deployment.url}")String resourceManagementDeploymentUrl,
                                  ResourcesManager resourcesManager, ResourceTypesManager resourceTypesManager, FirmwareUpdateJobJpaRepository firmwareUpdateJobRepository,
                                  AasRepositoryClientFactory aasRepositoryClientFactory,
@@ -244,7 +248,8 @@ public class FirmwareUpdateManager {
                                 var installationUri = ((Property) prop).getValue();
                                 if (installationUri != null && !installationUri.isEmpty()) {
                                     try {
-                                        var firmwareUpdateFile = FileDownloader.downloadFile(installationUri);
+                                        var firmwareUpdateFile = FileDownloader.downloadFile(installationUri,
+                                                this.downloadAllowedHosts, FileDownloader.DEFAULT_MAX_SIZE_BYTES);
                                         var softwareNameplateIdBase64Encoded = Base64.getEncoder().encodeToString(softwareNameplateId.getBytes());
                                         this.addOrUpdateFirmwareUpdateFile(softwareNameplateIdBase64Encoded, firmwareUpdateFile);
                                     } catch (Exception e) {

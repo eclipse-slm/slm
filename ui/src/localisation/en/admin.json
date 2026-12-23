@@ -60,6 +60,7 @@
   "developers": {
     "title": "Developers of {name}",
     "intro": "Developers can add and change the services of the vendor.",
+    "adminsOnly": "Administrators add and remove them.",
     "add": "Add developers",
     "empty": "No developers yet",
     "username": "Username",

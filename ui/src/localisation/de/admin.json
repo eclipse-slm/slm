@@ -60,6 +60,7 @@
   "developers": {
     "title": "Entwickler von {name}",
     "intro": "Entwickler können Services des Anbieters anlegen und ändern.",
+    "adminsOnly": "Administratoren fügen sie hinzu und entfernen sie.",
     "add": "Entwickler hinzufügen",
     "empty": "Noch keine Entwickler",
     "username": "Benutzername",

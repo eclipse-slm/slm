@@ -8,8 +8,14 @@
     <template #content>
       <p class="text-muted mt-0">
         {{ $t('admin.developers.intro') }}
+        <template v-if="!userStore.isAdmin">
+          {{ $t('admin.developers.adminsOnly') }}
+        </template>
       </p>
-      <div class="d-flex flex-wrap align-center ga-3 mb-4">
+      <div
+        v-if="userStore.isAdmin"
+        class="d-flex flex-wrap align-center ga-3 mb-4"
+      >
         <v-autocomplete
           v-model="chosen"
           class="developer-select"
@@ -76,6 +82,7 @@ import logRequestError from '@/api/restApiHelper';
 import type {ServiceVendor, ServiceVendorDeveloper, User} from '@/api/service-management/client';
 import ServiceManagementClient from '@/api/service-management/service-management-client';
 import CustomDialog from '@/components/base/CustomDialog.vue';
+import {useUserStore} from '@/stores/userStore';
 import {apiErrorMessage} from '@/utils/apiError';
 import {stackedCells} from '@/utils/stackedCells';
 import {useToast} from '@/utils/toast';
@@ -89,6 +96,8 @@ const emit = defineEmits<{closed: []}>();
 
 const {t} = useI18n();
 const $toast = useToast();
+// Only admins add and remove developers
+const userStore = useUserStore();
 const vendorsApi = ServiceManagementClient.serviceVendorsApi;
 
 const users = ref<User[]>([]);
@@ -103,7 +112,7 @@ const headers = computed(() => [
   {title: t('admin.developers.username'), key: 'username'},
   {title: t('admin.developers.fullName'), key: 'fullName', value: (user: ServiceVendorDeveloper) => [user.firstName, user.lastName].filter(Boolean).join(' ')},
   {title: t('admin.developers.email'), key: 'email'},
-  {title: '', key: 'actions', sortable: false, align: 'end' as const},
+  ...(userStore.isAdmin ? [{title: '', key: 'actions', sortable: false, align: 'end' as const}] : []),
 ]);
 
 watch(() => props.serviceVendor, vendor => {
@@ -111,7 +120,9 @@ watch(() => props.serviceVendor, vendor => {
   chosen.value = [];
   if (vendor) {
     loadDevelopers();
-    ServiceManagementClient.usersApi.getUsers().then(({data}) => { users.value = data; }).catch(logRequestError);
+    if (userStore.isAdmin) {
+      ServiceManagementClient.usersApi.getUsers().then(({data}) => { users.value = data; }).catch(logRequestError);
+    }
   }
 }, {immediate: true});
 
