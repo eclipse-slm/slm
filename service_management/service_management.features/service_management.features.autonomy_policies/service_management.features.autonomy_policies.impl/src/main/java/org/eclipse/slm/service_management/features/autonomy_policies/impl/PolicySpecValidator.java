@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
+import static org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec.AllowedChange.KEY_FIRMWARE;
+
 /** Semantic checks of a policy spec beyond the JSON schema. */
 public final class PolicySpecValidator {
 
@@ -30,6 +32,7 @@ public final class PolicySpecValidator {
             errors.add("envelope is required");
         } else {
             validateEnvelope("envelope", spec.envelope(), errors);
+            validateFirmware(spec, errors);
         }
         if (spec.review() != null && spec.review().window() != null) {
             validateDuration("review.window", spec.review().window(), errors);
@@ -40,7 +43,23 @@ public final class PolicySpecValidator {
     }
 
     /** Actions of a change request a policy may approve. */
-    static final java.util.Set<String> ALLOWED_ACTIONS = java.util.Set.of("DEPLOY", "UPDATE", "UNDEPLOY", "ROLLOUT");
+    static final java.util.Set<String> ALLOWED_ACTIONS = java.util.Set.of("DEPLOY", "UPDATE", "UNDEPLOY", "ROLLOUT",
+            AutonomyPolicySpec.ACTION_FIRMWARE_UPDATE);
+
+    /** Firmware is approved only for listed devices and only up to a stated version jump. */
+    private static void validateFirmware(AutonomyPolicySpec spec, List<String> errors) {
+        if (!spec.envelope().effectiveAllowedActions().contains(AutonomyPolicySpec.ACTION_FIRMWARE_UPDATE)) {
+            return;
+        }
+        if (spec.scope() == null || spec.scope().resourceIds().isEmpty()) {
+            errors.add("scope.resourceIds must list the devices for the action "
+                    + AutonomyPolicySpec.ACTION_FIRMWARE_UPDATE);
+        }
+        if (spec.envelope().allowedChanges().stream().noneMatch(a -> KEY_FIRMWARE.equals(a.key()))) {
+            errors.add("envelope.allowedChanges needs the key '" + KEY_FIRMWARE + "' with maxVersionJump for the action "
+                    + AutonomyPolicySpec.ACTION_FIRMWARE_UPDATE);
+        }
+    }
 
     private static void validateEnvelope(String path, AutonomyPolicySpec.Envelope envelope, List<String> errors) {
         if (envelope.maxRiskClass() == null || envelope.maxRiskClass() < 0) {
@@ -65,6 +84,20 @@ public final class PolicySpecValidator {
             }
             if (allowed.min() != null && allowed.max() != null && allowed.min() > allowed.max()) {
                 errors.add(path + ".allowedChanges['" + allowed.key() + "']: min > max");
+            }
+            if (KEY_FIRMWARE.equals(allowed.key())) {
+                if (allowed.maxVersionJump() == null) {
+                    errors.add(path + ".allowedChanges['" + KEY_FIRMWARE + "']: maxVersionJump is required");
+                }
+                if (allowed.min() != null || allowed.max() != null || allowed.maxStep() != null) {
+                    errors.add(path + ".allowedChanges['" + KEY_FIRMWARE + "']: min, max and maxStep do not apply to"
+                            + " versions");
+                }
+                continue;
+            }
+            if (allowed.maxVersionJump() != null) {
+                errors.add(path + ".allowedChanges['" + allowed.key() + "']: maxVersionJump applies only to the key '"
+                        + KEY_FIRMWARE + "'");
             }
             if (allowed.min() == null && allowed.max() == null && allowed.maxStep() == null
                     && (allowed.allowedValues() == null || allowed.allowedValues().isEmpty())) {

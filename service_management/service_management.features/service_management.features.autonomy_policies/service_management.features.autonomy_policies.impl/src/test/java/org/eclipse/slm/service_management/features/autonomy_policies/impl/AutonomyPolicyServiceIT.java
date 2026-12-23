@@ -951,4 +951,162 @@ class AutonomyPolicyServiceIT {
         assertThat(reasons(evaluateRollout(i1, i2))).singleElement().asString()
                 .contains("not covered by the policy alone").contains(OTHER_RESOURCE.toString()).contains(i2.toString());
     }
+
+    // ---------------------------------------------------------------- firmware
+
+    private static AutonomyPolicySpec firmwarePolicy(List<String> actions, Integer maxTargets, UUID... devices) {
+        return new AutonomyPolicySpec("Firmware", null, new AutonomyPolicySpec.Scope(List.of(devices), List.of()),
+                new AutonomyPolicySpec.Envelope(1, actions, List.of(
+                        new AutonomyPolicySpec.AllowedChange("firmware", null, null, null, null,
+                                AutonomyPolicySpec.VersionJump.PATCH),
+                        new AutonomyPolicySpec.AllowedChange("version", null, null, null, List.of("1.2.4"))),
+                        null, null, null, maxTargets), null);
+    }
+
+    private static AutonomyPolicySpec firmwarePolicy(UUID... devices) {
+        return firmwarePolicy(List.of("FIRMWARE_UPDATE"), 2, devices);
+    }
+
+    private static ChangeRequest firmwareChangeRequest(RequesterType requester, List<UUID> devices, Change... declared) {
+        var now = Instant.now();
+        var changes = new java.util.ArrayList<>(devices.stream().map(d -> new Change(
+                "resource." + d + ".FIRMWARE_UPDATE", "1.2.3", "Firmware 1.2.4", RecordedBy.SLM)).toList());
+        changes.addAll(List.of(declared));
+        return new ChangeRequest(UUID.randomUUID(), "firmware", null, null, ChangeRequestAction.FIRMWARE_UPDATE, null,
+                devices.size() == 1 ? devices.get(0) : null, null, "firmware-rollout:7", devices, List.of(), null, null,
+                null, null, List.of(), 1, 1, new Requester("alice", "resource_management", requester), null, null, null,
+                null, null, changes, List.of(), List.of(), List.of(), List.of(), null, null, null, null,
+                ReviewStatus.NOT_REQUIRED, null, false, now, now, now, null, List.of());
+    }
+
+    private void firmwareGoesTo(String from, String to, UUID... devices) {
+        rolloutHandler.perTargetChanges = new org.eclipse.slm.service_management.features.change_requests.api.spi
+                .ChangeRequestActionHandler.PerTargetChanges(ChangeRequestAction.FIRMWARE_UPDATE,
+                java.util.Arrays.stream(devices).map(d -> org.eclipse.slm.service_management.features.change_requests
+                        .api.spi.ChangeRequestActionHandler.TargetChange.ofFirmware(d, from, to)).toList());
+    }
+
+    private ApprovalEvaluation evaluateFirmware(UUID... devices) {
+        return approvalEvaluator.evaluate(firmwareChangeRequest(RequesterType.SYSTEM, List.of(devices)), ONE_APPROVAL);
+    }
+
+    @Test
+    void firmwareWithinTheEnvelopeIsApprovedForOneDeviceAndForARollout() {
+        var policy = approve(firmwarePolicy(RESOURCE, OTHER_RESOURCE), true);
+
+        firmwareGoesTo("1.2.3", "1.2.4", RESOURCE);
+        assertThat(evaluateFirmware(RESOURCE)).isInstanceOf(ApprovalEvaluation.AutoApprove.class);
+
+        firmwareGoesTo("1.2.3", "1.2.4", RESOURCE, OTHER_RESOURCE);
+        assertThat(evaluateFirmware(RESOURCE, OTHER_RESOURCE)).isInstanceOfSatisfying(
+                ApprovalEvaluation.AutoApprove.class,
+                approve -> assertThat(approve.approverRef()).isEqualTo(policy.approverRef()));
+    }
+
+    /** The point of an action of its own: rules for services say nothing about firmware. */
+    @Test
+    void policiesForUpdatesAndRolloutsNeverApproveFirmware() {
+        approve(firmwarePolicy(List.of("UPDATE", "ROLLOUT", "DEPLOY", "UNDEPLOY"), 5, RESOURCE, OTHER_RESOURCE), true);
+
+        firmwareGoesTo("1.2.3", "1.2.4", RESOURCE);
+        assertThat(reasons(evaluateFirmware(RESOURCE))).singleElement().asString()
+                .contains("FIRMWARE_UPDATE is not allowed");
+        firmwareGoesTo("1.2.3", "1.2.4", RESOURCE, OTHER_RESOURCE);
+        assertThat(reasons(evaluateFirmware(RESOURCE, OTHER_RESOURCE))).singleElement().asString()
+                .contains("FIRMWARE_UPDATE is not allowed");
+    }
+
+    @Test
+    void firmwareOutsideTheVersionLimitNeedsAPerson() {
+        approve(firmwarePolicy(RESOURCE, OTHER_RESOURCE), true);
+        for (var versions : List.of(List.of("1.2.3", "2.0.0"), List.of("1.2.3", "1.3.0"), List.of("1.2.3", "1.2.2"),
+                List.of("1.2.3.4", "1.2.4"), List.of("1.2.3", "1.2.4-rc.1"))) {
+            firmwareGoesTo(versions.get(0), versions.get(1), RESOURCE, OTHER_RESOURCE);
+            assertThat(reasons(evaluateFirmware(RESOURCE, OTHER_RESOURCE))).as("%s", versions).hasSize(2);
+        }
+    }
+
+    @Test
+    void firmwareRolloutWithTooManyOrUncoveredDevicesNeedsAPerson() {
+        var third = UUID.randomUUID();
+        approve(firmwarePolicy(List.of("FIRMWARE_UPDATE"), 1, RESOURCE, OTHER_RESOURCE), true);
+
+        firmwareGoesTo("1.2.3", "1.2.4", RESOURCE, OTHER_RESOURCE);
+        assertThat(reasons(evaluateFirmware(RESOURCE, OTHER_RESOURCE))).singleElement().asString()
+                .contains("more than maxTargets 1");
+        firmwareGoesTo("1.2.3", "1.2.4", RESOURCE, third);
+        assertThat(reasons(evaluateFirmware(RESOURCE, third))).singleElement().asString()
+                .contains("not covered").contains(third.toString()).doesNotContain(RESOURCE.toString());
+
+        // devices no policy lists: the risk class decides
+        firmwareGoesTo("1.2.3", "1.2.4", third);
+        assertThat(evaluateFirmware(third)).isInstanceOf(ApprovalEvaluation.Abstain.class);
+    }
+
+    @Test
+    void firmwareRolloutOverTheDevicesOfTwoPoliciesNeedsAPerson() {
+        approve(firmwarePolicy(RESOURCE), true);
+        approve(firmwarePolicy(OTHER_RESOURCE), true);
+        firmwareGoesTo("1.2.3", "1.2.4", RESOURCE, OTHER_RESOURCE);
+
+        assertThat(reasons(evaluateFirmware(RESOURCE, OTHER_RESOURCE))).singleElement().asString()
+                .contains("2 autonomy policies");
+    }
+
+    @Test
+    void firmwareNeedsAPersonIfAutonomyIsOffOrItsEffectIsUnknown() {
+        var policy = approve(firmwarePolicy(RESOURCE, OTHER_RESOURCE), true);
+        assertThat(reasons(evaluateFirmware(RESOURCE))).singleElement().asString().contains("is unknown");
+        // the plan names another device than the change request
+        firmwareGoesTo("1.2.3", "1.2.4", OTHER_RESOURCE);
+        assertThat(reasons(evaluateFirmware(RESOURCE))).singleElement().asString().contains("is unknown");
+
+        firmwareGoesTo("1.2.3", "1.2.4", RESOURCE);
+        service.setLevel(policy.policyId(), AutonomyLevel.PROPOSE_ONLY, null);
+        assertThat(reasons(evaluateFirmware(RESOURCE))).singleElement().asString().contains("PROPOSE_ONLY");
+        service.setLevel(policy.policyId(), AutonomyLevel.ENVELOPE, null);
+        service.setGlobalLevel(AutonomyLevel.PROPOSE_ONLY, null);
+        assertThat(reasons(evaluateFirmware(RESOURCE))).singleElement().asString().contains("globally");
+    }
+
+    @Test
+    void changesARequesterAddsToAFirmwareUpdateNeedAPerson() {
+        approve(firmwarePolicy(RESOURCE), true);
+        firmwareGoesTo("1.2.3", "1.2.4", RESOURCE);
+
+        assertThat(reasons(approvalEvaluator.evaluate(firmwareChangeRequest(RequesterType.SYSTEM, List.of(RESOURCE),
+                new Change("resource.x", null, "y", RecordedBy.REQUESTER)), ONE_APPROVAL))).singleElement().asString()
+                .contains("only declared by the requester");
+    }
+
+    /** As for every change of a person: approved within the envelope, otherwise the normal way. */
+    @Test
+    void firmwareOfAPersonOutsideTheEnvelopeTakesTheNormalWay() {
+        approve(firmwarePolicy(RESOURCE), true);
+        var changeRequest = firmwareChangeRequest(RequesterType.HUMAN, List.of(RESOURCE));
+
+        firmwareGoesTo("1.2.3", "1.2.4", RESOURCE);
+        assertThat(approvalEvaluator.evaluate(changeRequest, ONE_APPROVAL))
+                .isInstanceOf(ApprovalEvaluation.AutoApprove.class);
+        firmwareGoesTo("1.2.3", "2.0.0", RESOURCE);
+        assertThat(approvalEvaluator.evaluate(changeRequest, ONE_APPROVAL))
+                .isInstanceOf(ApprovalEvaluation.Abstain.class);
+    }
+
+    @Test
+    void firmwarePolicyHasToListDevicesAndLimitTheVersionJump() {
+        var spec = firmwarePolicy(RESOURCE);
+        var envelope = spec.envelope();
+        assertThatThrownBy(() -> service.create(new AutonomyPolicySpec("p", null,
+                new AutonomyPolicySpec.Scope(null, null, List.of(OFFERING)), envelope, null)))
+                .isInstanceOf(AutonomyPolicyInvalidException.class).hasMessageContaining("resourceIds");
+        for (var change : List.of(new AutonomyPolicySpec.AllowedChange("version", null, null, null, List.of("1.2.4")),
+                new AutonomyPolicySpec.AllowedChange("firmware", null, null, null, List.of("1.2.4")),
+                new AutonomyPolicySpec.AllowedChange("other", null, null, null, null,
+                        AutonomyPolicySpec.VersionJump.PATCH))) {
+            assertThatThrownBy(() -> service.create(new AutonomyPolicySpec("p", null, spec.scope(),
+                    new AutonomyPolicySpec.Envelope(1, envelope.allowedActions(), List.of(change), null, null, null),
+                    null))).isInstanceOf(AutonomyPolicyInvalidException.class).hasMessageContaining("maxVersionJump");
+        }
+    }
 }

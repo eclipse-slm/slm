@@ -429,6 +429,13 @@
             "allowStacking": "Aufeinanderfolgende Änderungen erlauben",
             "maxTargets": "Max. Ziele eines Rollouts",
             "maxTargetsHint": "Leer: Rollouts werden nie automatisch genehmigt",
+            "maxVersionJump": "Größter Versionssprung",
+            "maxVersionJumpHint": "Downgrades, Vorabversionen und nicht lesbare Versionen entscheidet immer ein Mensch",
+            "versionJump": {
+              "PATCH": "Patch (1.2.3 auf 1.2.4)",
+              "MINOR": "Minor (1.2.3 auf 1.3.0)",
+              "MAJOR": "Major (1.2.3 auf 2.0.0)"
+            },
             "allowedChanges": "Erlaubte Änderungen",
             "addAllowedChange": "Erlaubte Änderung hinzufügen",
             "key": "Schlüssel",

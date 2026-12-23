@@ -45,7 +45,7 @@
       >
         <v-select
           v-model="action"
-          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT']"
+          :items="['UPDATE', 'DEPLOY', 'UNDEPLOY', 'ROLLOUT', 'FIRMWARE_UPDATE']"
           :label="t(`${prefix}.dryRun.action`)"
           density="compact"
         />
@@ -228,7 +228,7 @@
 import {computed, ref, watch} from "vue";
 import {useI18n} from "vue-i18n";
 import type {AutonomyDecision, AutonomyEvaluation, AutonomyPolicy, Change, Evidence} from "@/api/service-management/client";
-import {requestErrorMessage, useAutonomyPoliciesStore} from "@/stores/autonomyPoliciesStore";
+import {FIRMWARE_KEY, requestErrorMessage, useAutonomyPoliciesStore} from "@/stores/autonomyPoliciesStore";
 import {useResourceDevicesStore} from "@/stores/resourceDevicesStore";
 import {useServiceInstancesStore} from "@/stores/serviceInstancesStore";
 
@@ -276,6 +276,12 @@ const targetItems = computed(() => {
 
 watch(targetKind, () => {
     targetId.value = null;
+});
+
+watch(action, value => {
+    if (value === 'FIRMWARE_UPDATE' && changes.value.every(change => !change.key)) {
+        changes.value = [{key: FIRMWARE_KEY, oldValue: '', newValue: ''}];
+    }
 });
 
 function decisionAlertType(decision: AutonomyDecision | undefined): 'success' | 'warning' | 'info' {

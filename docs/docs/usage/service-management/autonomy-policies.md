@@ -87,6 +87,31 @@ rate limit counts every instance a rollout changes on a resource, both within th
 `maxChanges: 1` a rollout with two instances on the same resource needs a person. The no-stacking rule treats the
 rollout as one change with one review; until it is reviewed, it blocks further automatic approvals on all its targets.
 
+**Firmware updates.** Firmware has an action of its own, `FIRMWARE_UPDATE`, for a single update and for a rollout over
+several devices. A policy that allows `UPDATE` or `ROLLOUT` never approves firmware. A firmware update is approved
+automatically only if all of the following hold:
+
+- the devices are listed in `scope.resourceIds`; one policy has to list **all** devices of the change request, also
+  those that are not under change control themselves. Policies cannot be scoped by device type, so a new device is
+  covered only after a person has approved a policy version that lists it;
+- `allowedActions` contains `FIRMWARE_UPDATE`, and `allowedChanges` has the key `firmware` with `maxVersionJump`:
+  `PATCH` (1.2.3 to 1.2.4), `MINOR` (also 1.3.0) or `MAJOR` (also 2.0.0). `allowedValues` can restrict it further to
+  certain versions;
+- for more than one device, `maxTargets` is set and not exceeded (it also limits rollouts of services of this policy);
+- the other conditions of the envelope (risk class, evidence, rate limit, no stacking) hold for every device. The SLM
+  records no evidence for firmware, so a policy with `requiredEvidence` sends every firmware update to people.
+
+The versions compared are the one the SLM has stored for the device and the one stated by the software nameplate of
+the firmware. People always decide on downgrades, on the same version, on pre-releases (e.g. `1.3.0-rc.1`), and if a
+version is unknown or not of the form `major.minor.patch` (minor and patch may be missing, a leading `v` is fine). The
+limit is only as reliable as the version in the nameplate: the SLM does not compare it with the firmware file.
+
+A single firmware update (not a rollout) needs two change requests, one to prepare and one to activate it. Both count
+for the rate limit, and with no stacking the second one waits for a person until the first one is reviewed.
+
+If a policy lists only some of the devices, or several policies list them, people decide on the whole change request.
+If no policy lists any of them, the risk class decides as without policies.
+
 :::caution
 `version` in `allowedChanges` without `allowedValues` allows **every** version of the offering, also an older one: going
 back by an `UPDATE` is not a rollback for the policy. With rollouts this applies to up to `maxTargets` instances at
@@ -110,16 +135,17 @@ All conditions must hold for an automatic approval:
   A policy is approved by one person, so it never stands in for the approvals of several: a change of a class that
   needs two or more approvals always goes to people.
 - **Actions**: the action of the change request is listed in `allowedActions` (default: `UPDATE` only, so e.g. an
-  `UNDEPLOY` is never approved automatically). Allowed values: `DEPLOY`, `UPDATE`, `UNDEPLOY`, `ROLLOUT`; rollbacks
+  `UNDEPLOY` is never approved automatically). Allowed values: `DEPLOY`, `UPDATE`, `UNDEPLOY`, `ROLLOUT`, `FIRMWARE_UPDATE`; rollbacks
   follow their own rule and are never approved by a policy. A rollout needs `ROLLOUT` and, for its targets, `UPDATE`
   (see Rollouts).
-- **Max. targets** (`maxTargets`, optional, at least 1): the most service instances a rollout may change to be approved
-  automatically. Absent: rollouts are never approved automatically. Single changes are not affected.
+- **Max. targets** (`maxTargets`, optional, at least 1): the most service instances or devices a rollout may change to be
+  approved automatically. Absent: rollouts are never approved automatically. Single changes are not affected.
 - **Allowed changes**: the change request contains structured changes (key, old value, new value), and every key is
   listed in `allowedChanges`. Only changes the SLM derived itself count (e.g. `version` with the version ids, or
   `option.<serviceOptionId>` from the service options of the change request); a change the requester only declared
   leads to an escalation. For an option of an existing instance the old value is the one installed now. Per key at least one restriction: numeric `min`/`max`, `maxStep` (absolute difference
-  between old and new value) or a list of `allowedValues`.
+  between old and new value) or a list of `allowedValues`. The key `firmware` needs `maxVersionJump` instead of the
+  numeric limits (see Firmware updates).
 - **Required evidence**: only evidence recorded by the SLM counts, unless the policy sets
   `acceptRequesterEvidence: true` for that entry (an explicit decision to trust the requester's statement, e.g. for a
   test of type `STAGING_TEST`). The SLM records `POST_DEPLOYMENT_CHECK`, see
@@ -206,6 +232,23 @@ target, keep a human in the loop. Without such a run there is no evidence, and a
     "requiredEvidence": [ { "type": "POST_DEPLOYMENT_CHECK", "status": "PASSED" } ]
   },
   "review": { "window": "PT4H", "onOverdue": "LOWER_TO_PROPOSE_ONLY", "notifyUserIds": ["<keycloak-user-id>"] }
+}
+```
+
+A policy for firmware patches of two devices, single or in one rollout:
+
+```json
+{
+  "name": "Firmware patches line 1",
+  "scope": { "resourceIds": ["<device-1>", "<device-2>"] },
+  "envelope": {
+    "maxRiskClass": 1,
+    "allowedActions": ["FIRMWARE_UPDATE"],
+    "allowedChanges": [ { "key": "firmware", "maxVersionJump": "PATCH" } ],
+    "maxTargets": 2,
+    "rateLimit": { "maxChanges": 2, "window": "P7D" }
+  },
+  "review": { "window": "PT24H" }
 }
 ```
 
