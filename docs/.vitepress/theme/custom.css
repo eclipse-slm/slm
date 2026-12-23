@@ -167,6 +167,10 @@
 }
 
 /* ---------- Sidebar: like the menu of the UI ---------- */
+/* The navigation starts at the left edge of the window as in the SLM UI, also on wide screens. VitePress centers a
+   layout of this width and puts what is left over beside the navigation. */
+.Layout:has(.VPSidebar) { --vp-layout-max-width: 100vw; }
+
 .VPSidebar {
   color: var(--slm-on-navigation);
   color-scheme: dark;
