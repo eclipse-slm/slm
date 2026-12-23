@@ -134,7 +134,7 @@ public class ResourceSubmodelValues {
 
     /**
      * Whether the descriptor of the submodel in the Submodel Registry names an idShort that is not wanted. No
-     * registry, no descriptor, no idShort in it or a failing registry: not excluded, the metadata decides.
+     * registry, no descriptor, no idShort in it (or the submodel id as idShort) or a failing registry: not excluded, the metadata decides.
      */
     private boolean excludedByDescriptor(String submodelId, Set<String> idShorts) {
         if (submodelRegistryClient == null) {
@@ -142,7 +142,10 @@ public class ResourceSubmodelValues {
         }
         try {
             return submodelRegistryClient.findSubmodelDescriptor(submodelId)
-                    .map(descriptor -> descriptor.getIdShort() != null && !idShorts.contains(descriptor.getIdShort()))
+                    .map(descriptor -> descriptor.getIdShort() != null
+                            // some registrations carry the submodel id as idShort: no real idShort, the metadata decides
+                            && !descriptor.getIdShort().equals(submodelId)
+                            && !idShorts.contains(descriptor.getIdShort()))
                     .orElse(false);
         } catch (RuntimeException e) {
             LOG.debug("Descriptor of submodel '{}' not readable, filtering by its metadata: {}", submodelId,
