@@ -29,7 +29,7 @@ docs/
 └── .vitepress/
     ├── config.mts                 # site config, navigation and sidebar
     ├── components/versions.vue    # version switcher in the navigation bar
-    └── theme/                     # theme extensions, landing page component, brand colors
+    └── theme/                     # theme extensions, landing page component; custom.css: colors and fonts of the UI
 ```
 
 ## Writing guidelines

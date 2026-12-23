@@ -38,6 +38,8 @@ export default defineConfig({
     ['meta', { property: 'og:description', content: 'Open-source platform to manage software services on the shop floor – from release to retirement.' }],
   ],
   markdown: {
+    // the default themes have too little contrast (comments, constants) on the surfaces of our theme
+    theme: { light: 'github-light-default', dark: 'github-dark-default' },
     config(md) {
       md.use(tabsMarkdownPlugin);
       md.use(lightbox, {});

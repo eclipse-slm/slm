@@ -5,6 +5,8 @@
     "preview": "vitepress preview"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "vitepress": "2.0.0-alpha.21",
     "vitepress-plugin-lightbox": "^1.0.3",
     "vitepress-plugin-tabs": "^0.9.1"
