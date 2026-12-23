@@ -47,6 +47,7 @@ function headerValue(headers: JobResponse['headers'], name: string): unknown {
 export function gatedJobStateColor(state?: GatedJobState | string | null): string {
     switch (state) {
         case 'WAITING': return 'info';
+        case 'AWAITING_APPROVAL': return 'warning';
         case 'STARTING': return 'info';
         case 'STARTED': return 'success';
         case 'TIMED_OUT': return 'orange-darken-2';

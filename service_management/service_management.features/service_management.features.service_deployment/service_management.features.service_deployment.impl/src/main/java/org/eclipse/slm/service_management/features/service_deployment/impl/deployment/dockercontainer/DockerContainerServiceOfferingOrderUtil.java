@@ -137,7 +137,6 @@ public final class DockerContainerServiceOfferingOrderUtil {
 
         var volumes = DockerContainerServiceOfferingOrderUtil
                 .generateDockerContainerVolumes(serviceOfferingVersion, serviceOrder.getServiceOptionValues());
-        var volumesList = new ArrayList<DockerComposeFileVolume>();
         var namedVolumes = new HashMap<String, Object>();
         for (var volume : volumes)
         {
@@ -146,8 +145,6 @@ public final class DockerContainerServiceOfferingOrderUtil {
             {
                 namedVolumes.put(dockerComposeFileVolume.getSource(), null);
             }
-
-            volumesList.add(dockerComposeFileVolume);
         }
 
         var labels = DockerContainerServiceOfferingOrderUtil
@@ -156,28 +153,15 @@ public final class DockerContainerServiceOfferingOrderUtil {
         var deploymentDefinition = (DockerContainerDeploymentDefinition)serviceOfferingVersion.getDeploymentDefinition();
         var dockerComposeFileService = new DockerComposeFileService(
                 deploymentDefinition.getImageRepository() + ":" + deploymentDefinition.getImageTag(),
-                deploymentDefinition.getRestartPolicy().getValue(),
-                false,
-                portMappings,
-                new ArrayList<>(),
+                new ArrayList<>(portMappings),
                 new DockerComposeFileEnvironment(environmentVariables),
-                volumesList,
-                new HashMap<>(),
+                new ArrayList<>(volumes),
                 new DockerComposeFileLabels(labels),
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                ""
+                List.of(),
+                Map.of("restart", deploymentDefinition.getRestartPolicy().getValue(), "privileged", false)
         );
 
-        Map<String, DockerComposeFileService> dockerComposeServices = new HashMap<>();
-        dockerComposeServices.put("service", dockerComposeFileService);
-
-        var dockerComposeFile = new DockerComposeFile(dockerComposeServices, null, namedVolumes);
+        var dockerComposeFile = new DockerComposeFile(Map.of("service", dockerComposeFileService), namedVolumes, Map.of());
 
         return dockerComposeFile;
     }

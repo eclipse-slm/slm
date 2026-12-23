@@ -284,6 +284,7 @@
         "Deadline": "Frist",
         "Actions": "Aktionen"
       },
+      "ResourceTitle": "Ressourcen-Jobs, die auf Freigabe oder ein Produktionsfenster warten",
       "NewInstance": "neue Instanz",
       "Cancel": "Job abbrechen",
       "CancelTitle": "Wartenden Job abbrechen",
@@ -306,6 +307,11 @@
     },
     "Notice": {
       "Waiting": "Job wartet auf das Produktionsfenster der Ressource"
+    },
+    "Approval": {
+      "Reason": "Die Ressource steht unter Change Control.",
+      "NotRequested": "Der Job wurde nicht angefordert",
+      "ChangeRequest": "Change Request"
     }
   },
   "drawer": {

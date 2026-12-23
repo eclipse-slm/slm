@@ -34,6 +34,7 @@ import org.eclipse.slm.service_management.features.change_requests.api.spi.Execu
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestExecutions;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ChangeRequestProposals;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.PlannedChangeActionHandler;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceVersionHistory;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.SystemChangeRequests;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
@@ -137,6 +138,14 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
     private final Clock clock;
 
+    private static final Set<ChangeRequestState> BEFORE_EXECUTION = Set.of(ChangeRequestState.DRAFT,
+            ChangeRequestState.SUBMITTED, ChangeRequestState.APPROVED);
+
+    private static final Set<ChangeRequestState> OPEN_STATES = Set.of(ChangeRequestState.DRAFT,
+            ChangeRequestState.SUBMITTED, ChangeRequestState.APPROVED, ChangeRequestState.EXECUTING);
+
+    private final Object plannedChangesLock = new Object();
+
     private TransactionOperations transactions = TransactionOperations.withoutTransaction();
 
     @Autowired(required = false)
@@ -182,6 +191,31 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (request.title() == null || request.title().isBlank()) {
             throw badRequest("title is required");
         }
+        var planned = this.plannedHandlerFor(request.action());
+        if (planned.isEmpty() || request.targetRef() == null) {
+            return this.createNew(request, caller, type);
+        }
+        // one at a time: at most one open change request per plan
+        synchronized (this.plannedChangesLock) {
+            var open = this.repository.findByTargetRefAndStateIn(request.targetRef(), OPEN_STATES).stream().findFirst();
+            return open.isPresent() ? this.proposedAgain(open.get(), planned.get(), request, caller, type)
+                    : this.createNew(request, caller, type);
+        }
+    }
+
+    private ChangeRequest proposedAgain(ChangeRequestEntity entity, PlannedChangeActionHandler handler,
+                                        ChangeRequestCreateRequest request, Caller caller, ChangeRequestType type) {
+        handler.resolve(request, caller.jwt());   // whether the caller may propose it at all
+        if (type != ChangeRequestType.STANDARD) {
+            throw conflict("Change request [" + entity.id + "] for this change is still " + entity.state
+                    + ", withdraw it and plan the change again");
+        }
+        return entity.state == ChangeRequestState.DRAFT && !Boolean.FALSE.equals(request.submit())
+                ? this.submitCreated(entity.id, caller) : ChangeRequestMapper.toDto(entity);
+    }
+
+    private ChangeRequest createNew(ChangeRequestCreateRequest request, Caller caller, ChangeRequestType type) {
+        var planned = this.plannedHandlerFor(request.action());
         var entity = new ChangeRequestEntity(UUID.randomUUID());
         entity.title = request.title();
         entity.description = request.description();
@@ -202,8 +236,10 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         if (entity.affectedResourceIds.isEmpty()) {
             throw badRequest("The change request has no target");
         }
+        // proposed by a service for a person: the handler has checked the rights of this person
+        var proposedFor = planned.flatMap(handler -> handler.proposedFor(request, caller.jwt()));
         for (var resourceId : affectedResources(entity)) {
-            if (!caller.isAdmin() && !this.resourceAccess.mayRead(caller, resourceId)) {
+            if (proposedFor.isEmpty() && !caller.isAdmin() && !this.resourceAccess.mayRead(caller, resourceId)) {
                 throw new AccessDeniedException("No access to resource [" + resourceId + "]");
             }
         }
@@ -223,7 +259,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         requireAgentMayPropose(riskClass, caller);
         entity.riskClass = riskClass.level();
 
-        var requester = caller.asRequester();
+        var requester = proposedFor.orElseGet(caller::asRequester);
         entity.requesterSubject = requester.subject();
         entity.requesterName = requester.name();
         entity.requesterType = requester.type();
@@ -250,8 +286,9 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         entity.secretOptionIds = new ArrayList<>(this.handlerFor(entity.action).secretOptionIds(request, target));
         var currentOptionValues = nullToEmpty(request.serviceOptionValues()).isEmpty() ? java.util.Map.<String, String>of()
                 : this.handlerFor(entity.action).currentOptionValues(target);
-        entity.changes = new ArrayList<>(maskSecrets(mergeChanges(derivedChanges(entity, request, currentOptionValues),
-                        request.changes()),
+        var derived = new ArrayList<>(derivedChanges(entity, request, currentOptionValues));
+        planned.ifPresent(handler -> derived.addAll(handler.plannedChanges(request)));
+        entity.changes = new ArrayList<>(maskSecrets(mergeChanges(derived, request.changes()),
                 entity.secretOptionIds));
         // evidence sent by the requester is declared, not verified
         entity.evidence = new ArrayList<>(nullToEmpty(request.evidence()).stream()
@@ -265,7 +302,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         this.publish(entity, ChangeRequestEventType.CREATED);
 
         if (type == ChangeRequestType.STANDARD && !Boolean.FALSE.equals(request.submit())) {
-            return this.submit(entity.id, caller);
+            return this.submitCreated(entity.id, caller);
         }
         return ChangeRequestMapper.toDto(entity);
     }
@@ -275,6 +312,12 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
      * count), the execution after an automatic approval starts after it.
      */
     public ChangeRequest submit(UUID id, Caller caller) {
+        requireRequesterOrAdmin(this.load(id), caller);
+        return this.submitCreated(id, caller);
+    }
+
+    /** Submits for a caller whose right to propose the change was checked. */
+    private ChangeRequest submitCreated(UUID id, Caller caller) {
         var entity = this.transactions.execute(status -> this.decideOnSubmit(id, caller));
         if (entity.state == ChangeRequestState.APPROVED) {
             return this.executeIfConfigured(entity, caller);
@@ -284,7 +327,6 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
     private ChangeRequestEntity decideOnSubmit(UUID id, Caller caller) {
         var entity = this.load(id);
-        requireRequesterOrAdmin(entity, caller);
         this.transition(entity, ChangeRequestState.SUBMITTED);
         entity.submittedAt = this.clock.instant();
         var riskClass = this.riskClassService.get(entity.riskClass);
@@ -376,7 +418,16 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             // the approver must also be allowed to approve the higher class
             this.requireMayDecide(entity, caller);
         }
+        this.plannedHandlerFor(entity.action)
+                .flatMap(handler -> handler.closedReason(ChangeRequestMapper.toInternalDto(entity)))
+                .ifPresent(reason -> {
+                    throw conflict(reason);
+                });
 
+        return this.addApproval(entity, comment, caller);
+    }
+
+    private ChangeRequest addApproval(ChangeRequestEntity entity, String comment, Caller caller) {
         entity.approvals.add(new Approval(ApproverType.HUMAN, caller.subject(), caller.name(), ApprovalDecision.APPROVED,
                 comment, this.clock.instant()));
         this.log(entity, ChangeRequestEventType.APPROVAL_GIVEN, caller.name(), comment);
@@ -392,7 +443,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
 
         this.transition(entity, ChangeRequestState.APPROVED);
         entity.decidedAt = this.clock.instant();
-        entity.approvalExpiresAt = this.approvalExpiry(entity.decidedAt);
+        entity.approvalExpiresAt = this.approvalExpiry(entity, entity.decidedAt);
         entity.executedOnBehalfOf = caller.subject();
         this.log(entity, ChangeRequestEventType.APPROVED, caller.name(), null);
         entity = this.repository.save(entity);
@@ -765,6 +816,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
      * running or known job fails; both only if the second check in a row says so (a result may be on its way). A job
      * that still runs (or waits for a production window) after {@code timeout} fails the change request. Change
      * requests whose handler does not tell (e.g. rollouts) are left alone.
+     * The status of a {@link PlannedChangeActionHandler} counts at once, without grace and timeout.
      *
      * @return number of change requests finished
      */
@@ -778,7 +830,9 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         var finished = 0;
         for (var entity : this.repository.findByState(ChangeRequestState.EXECUTING)) {
             var since = executingSince(entity);
-            if (since.plus(grace).isAfter(now)) {
+            // the owner of a plan keeps its progress: its result counts at once and there is no timeout
+            var isPlanned = this.plannedHandlerFor(entity.action).isPresent();
+            if (!isPlanned && since.plus(grace).isAfter(now)) {
                 continue;
             }
             Optional<ExecutionStatus> status;
@@ -795,14 +849,15 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             }
             var s = status.get();
             if (s.progress() == ExecutionStatus.Progress.RUNNING) {
-                if (timeout != null && !timeout.isZero() && since.plus(timeout).isBefore(now)) {
+                if (!isPlanned && timeout != null && !timeout.isZero() && since.plus(timeout).isBefore(now)) {
                     finished += this.finishFromWatchdog(entity.id, false, s.jobId(), "The execution did not finish"
                             + " within " + timeout + (s.jobId() == null ? "" : "; job " + s.jobId()
                             + " may still run, check the service instance")) ? 1 : 0;
                 }
                 continue;
             }
-            if (!this.suspectedLost.contains(entity.id)) {
+            var isCertain = isPlanned && s.progress() != ExecutionStatus.Progress.LOST;
+            if (!isCertain && !this.suspectedLost.contains(entity.id)) {
                 suspected.add(entity.id);   // confirmed at the next check
                 continue;
             }
@@ -814,6 +869,105 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         this.suspectedLost.clear();
         this.suspectedLost.addAll(suspected);
         return finished;
+    }
+
+    /** Plans that looked closed at the last check; their change requests are withdrawn if they still do at the next. */
+    private final Set<UUID> suspectedClosed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Ended change requests whose plan could not be ended yet, with the reason. In memory only. */
+    private final java.util.Map<UUID, String> plansToEnd = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Withdraws the open change requests of plans that were canceled (or are gone) at two checks in a row, and ends
+     * the plans of ended change requests that could not be reached before.
+     *
+     * @return number of change requests withdrawn
+     */
+    public synchronized int checkPlannedChanges() {
+        for (var toEnd : java.util.Map.copyOf(this.plansToEnd).entrySet()) {
+            this.repository.findById(toEnd.getKey()).ifPresentOrElse(entity -> this.endPlan(entity, toEnd.getValue()),
+                    () -> this.plansToEnd.remove(toEnd.getKey()));
+        }
+        var suspected = new java.util.HashSet<UUID>();
+        var withdrawn = 0;
+        for (var candidate : this.repository.findByStateInOrderByCreatedAtDesc(BEFORE_EXECUTION)) {
+            var handler = this.plannedHandlerFor(candidate.action);
+            if (handler.isEmpty()) {
+                continue;
+            }
+            Optional<String> closed;
+            try {
+                closed = handler.get().closedReason(ChangeRequestMapper.toInternalDto(candidate));
+            } catch (RuntimeException e) {
+                LOG.warn("Plan of change request [id='{}'] not available ({})", candidate.id,
+                        e.getClass().getSimpleName());
+                continue;
+            }
+            if (closed.isEmpty()) {
+                continue;
+            }
+            if (!this.suspectedClosed.contains(candidate.id)) {
+                suspected.add(candidate.id);
+                continue;
+            }
+            var reason = closed.get();
+            withdrawn += this.retryOnConflict(() -> {
+                var entity = this.load(candidate.id);
+                if (!BEFORE_EXECUTION.contains(entity.state)) {
+                    return 0;
+                }
+                this.transition(entity, ChangeRequestState.WITHDRAWN);
+                entity.finishedAt = this.clock.instant();
+                entity.executionDetail = reason;
+                this.log(entity, ChangeRequestEventType.WITHDRAWN, "system", reason);
+                this.publish(this.repository.save(entity), ChangeRequestEventType.WITHDRAWN);
+                return 1;
+            });
+        }
+        this.suspectedClosed.clear();
+        this.suspectedClosed.addAll(suspected);
+        return withdrawn;
+    }
+
+    /** Tells the owner of the plan that nothing of it may start any more; tried again later if it does not answer. */
+    private void endPlan(ChangeRequestEntity entity, String reason) {
+        var handler = this.plannedHandlerFor(entity.action);
+        if (handler.isEmpty()) {
+            return;
+        }
+        try {
+            handler.get().ended(ChangeRequestMapper.toInternalDto(entity), reason);
+            this.plansToEnd.remove(entity.id);
+        } catch (RuntimeException e) {
+            if (e instanceof ResponseStatusException refused && refused.getStatusCode() == HttpStatus.CONFLICT
+                    && this.plansToEnd.remove(entity.id) != null) {
+                return;   // refused twice: the plan does not wait for the change request any more
+            }
+            LOG.warn("Plan of change request [id='{}'] could not be ended ({}), next attempt later", entity.id,
+                    e.getClass().getSimpleName());
+            this.plansToEnd.put(entity.id, reason);
+        }
+    }
+
+    /** Whether the resource management may start jobs of a plan with this change request right now. */
+    public ResourceChangeApproval resourceChangeApproval(UUID changeRequestId) {
+        return this.retryOnConflict(() -> {
+            var entity = this.repository.findById(changeRequestId)
+                    .filter(e -> ResourceChangeActionHandler.isPlanOfResources(e.action)
+                            && e.state == ChangeRequestState.EXECUTING).orElse(null);
+            if (entity == null) {
+                return new ResourceChangeApproval(changeRequestId, null, null, false, false);
+            }
+            // the approval was used in time when the execution started; from then on only a revoked one stops the rest
+            var revoked = this.approvalRevoked(entity);
+            if (revoked.isPresent()) {
+                LOG.info("Change request [id='{}']: approval no longer holds ({})", entity.id, revoked.get());
+                this.finish(entity, false, revoked.get());
+                return new ResourceChangeApproval(changeRequestId, null, null, false, false);
+            }
+            return new ResourceChangeApproval(changeRequestId, entity.targetRef, entity.contentHash, true,
+                    entity.type == ChangeRequestType.EMERGENCY);
+        });
     }
 
     private boolean finishFromWatchdog(UUID id, boolean succeeded, String jobId, String detail) {
@@ -1008,6 +1162,13 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
     private ChangeRequestActionHandler handlerFor(ChangeRequestAction action) {
         return this.handlers.orderedStream().filter(h -> h.supports(action)).findFirst()
                 .orElseThrow(() -> badRequest("Action " + action + " is not available"));
+    }
+
+    /** The validity counts from the decision, for a plan that starts later from its planned start. */
+    private Instant approvalExpiry(ChangeRequestEntity entity, Instant decidedAt) {
+        return this.approvalExpiry(this.plannedHandlerFor(entity.action)
+                .flatMap(handler -> handler.plannedStart(ChangeRequestMapper.toInternalDto(entity)))
+                .filter(start -> start.isAfter(decidedAt)).orElse(decidedAt));
     }
 
     private Instant approvalExpiry(Instant decidedAt) {
@@ -1239,7 +1400,7 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
         entity.requiredApprovals = 0;
         this.transition(entity, ChangeRequestState.APPROVED);
         entity.decidedAt = now;
-        entity.approvalExpiresAt = this.approvalExpiry(now);
+        entity.approvalExpiresAt = this.approvalExpiry(entity, now);
         entity.reviewStatus = reviewDueAt == null ? ReviewStatus.NOT_REQUIRED : ReviewStatus.PENDING;
         entity.reviewDueAt = reviewDueAt;
         this.log(entity, ChangeRequestEventType.AUTO_APPROVED, approverRef,
@@ -1362,6 +1523,16 @@ public class ChangeRequestService implements ChangeRequestQueries, ChangeRequest
             LOG.error("Listener of change request event {} [id='{}'] failed ({})", type, entity.id,
                     e.getClass().getSimpleName());
         }
+        if (type == ChangeRequestEventType.REJECTED || type == ChangeRequestEventType.WITHDRAWN
+                || type == ChangeRequestEventType.FAILED) {
+            this.endPlan(entity, "Change request " + type.name().toLowerCase(java.util.Locale.ROOT)
+                    + (entity.executionDetail == null ? "" : ": " + entity.executionDetail));
+        }
+    }
+
+    private Optional<PlannedChangeActionHandler> plannedHandlerFor(ChangeRequestAction action) {
+        return this.handlers.orderedStream().filter(handler -> handler.supports(action)).findFirst()
+                .filter(PlannedChangeActionHandler.class::isInstance).map(PlannedChangeActionHandler.class::cast);
     }
 
     private static ChangeRequestExecutionScope.Execution executionScopeOf(ChangeRequestEntity entity) {

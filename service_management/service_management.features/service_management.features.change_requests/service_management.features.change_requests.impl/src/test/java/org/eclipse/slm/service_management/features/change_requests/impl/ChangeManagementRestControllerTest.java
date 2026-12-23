@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 class ChangeManagementRestControllerTest {
 
     private ChangeManagementRestController controller;
+    private final ChangeRequestService changeRequests = mock(ChangeRequestService.class);
 
     @BeforeEach
     void setUp() {
@@ -28,7 +29,7 @@ class ChangeManagementRestControllerTest {
         when(riskClasses.getAll()).thenReturn(RiskClassService.DEFAULTS);
         var changeControl = mock(ChangeControlService.class);
         when(changeControl.getSettings()).thenReturn(new ChangeControlSettings(true, true, 1, 72, 1));
-        controller = new ChangeManagementRestController(riskClasses, changeControl);
+        controller = new ChangeManagementRestController(riskClasses, changeControl, changeRequests);
     }
 
     @AfterEach
@@ -41,6 +42,17 @@ class ChangeManagementRestControllerTest {
                 .build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
                 Stream.of(roles).map(r -> new SimpleGrantedAuthority("ROLE_" + r)).toList()));
+    }
+
+    @Test
+    void onlyServicesOfTheSlmAskForTheApprovalOfResourceChanges() {
+        var id = java.util.UUID.randomUUID();
+        var approval = new ResourceChangeApproval(id, "resource-job:1", "hash", true, false);
+        when(changeRequests.resourceChangeApproval(id)).thenReturn(approval);
+        authenticate("service-account-resource-management", "slm-user", "slm-system");
+        assertThat(controller.getResourceChangeApproval(id).getBody()).isEqualTo(approval);
+        authenticate("admin", "slm-user", "slm-operator", "slm-admin");
+        assertThatThrownBy(() -> controller.getResourceChangeApproval(id)).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test

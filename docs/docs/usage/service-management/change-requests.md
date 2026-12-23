@@ -1,7 +1,8 @@
 # Change Requests
 
 A **change request** describes a change to a service before it runs: deploy, update, roll back or remove a service
-instance, or roll out to several instances at once. It names the target, the version and the option values, the reason
+instance, or roll out to several instances at once. Changes of the resource itself (capabilities, clusters, firmware)
+are covered as well, see [Changes of resources](#changes-of-resources). It names the target, the version and the option values, the reason
 and a **risk class**. The risk class decides who has to approve it. Resources under **change control** accept these
 operations only through an approved change request. Agents and devices never start jobs themselves: they propose a
 change request.
@@ -47,6 +48,32 @@ cannot remove the instance) and the **approved version**. A rollout may update i
 
 The jobs of the execution record the client the change request was made with (e.g. the web UI, an agent gateway or
 the MCP server), so that the change log shows the original channel as *via*, not the SLM.
+
+## Changes of resources
+
+Capability installs and removals, creating, scaling and deleting clusters and firmware updates are jobs of the resource
+management. On a resource under change control each of them needs a change request, **also for administrators**:
+
+1. The job is requested as usual. If one of its resources is under change control, the resource management does not
+   start it but stores it in the state `AWAITING_APPROVAL` and answers 202 with the stored job.
+2. A change request with the target `resource-job:<id of the stored job>` and the action `RESOURCE_JOB` (for firmware
+   `FIRMWARE_UPDATE`) asks for the approval. The UI opens the dialog for it right away; closing the dialog drops the job.
+   Only the person or agent that requested the job can create it. The service management reads from the resource
+   management what the job changes, a description sent by the requester does not count.
+3. Once approved and executed, the job waits for the [production windows](./production-windows.md#jobs-on-resources)
+   of its resources and starts. Right before the start, the approval and the access of the requester are checked again.
+
+If the change request is rejected, withdrawn or fails before the job starts, the job is cancelled. A stored job nobody
+approves ends as `TIMED_OUT`.
+
+- **Agents** may request these jobs on resources under change control, because a person or a rule has to approve them. On
+  all other resources, starting a job needs the role `slm-operator`, which agents cannot use. Devices never request one.
+- **Emergencies:** an administrator executes the change request as an emergency change. It needs no approval, skips the
+  production window and is reviewed afterwards.
+- **Without a job** nothing can be approved: registering an existing installation or cluster without installing it and the
+  forced deletion of a failed cluster are reserved to administrators on resources under change control (HTTP 409).
+- If the service management does not answer whether a resource is under change control, the job is refused (HTTP 503)
+  and not stored.
 
 ## When the result does not arrive
 
@@ -128,7 +155,7 @@ access and can assign owners. An agent never becomes owner of what it deployed.
 Only the services of the SLM may start Ansible jobs (the Ansible service accepts jobs only from their service
 accounts), and both the Service Management and the Resource Management check change control before every job that
 changes a resource: service jobs, capability installs and removals, cluster jobs and firmware updates. There is no
-direct way around a change request.
+direct way around a change request, for jobs on [resources](#changes-of-resources) also not for administrators.
 
 ## Access to change requests
 

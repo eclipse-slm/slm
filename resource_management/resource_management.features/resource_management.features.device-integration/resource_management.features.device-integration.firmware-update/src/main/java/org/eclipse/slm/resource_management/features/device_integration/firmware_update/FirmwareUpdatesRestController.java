@@ -1,10 +1,14 @@
 package org.eclipse.slm.resource_management.features.device_integration.firmware_update;
 
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import org.eclipse.slm.resource_management.features.production_windows.jobs.JobSubject;
 import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJob;
 import org.eclipse.slm.resource_management.features.production_windows.jobs.ResourceJobGate;
 import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJobsRestController;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmOperator;
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmUser;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobGuard;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
@@ -84,6 +88,24 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
         }
     }
 
+    private String softwareNameplateOf(UUID resourceId, UUID firmwareUpdateJobId) {
+        return this.firmwareUpdateJobService.getFirmwareUpdateJobsOfResource(resourceId).stream()
+                .filter(job -> firmwareUpdateJobId.equals(job.getId())).findFirst()
+                .orElseThrow(() -> new FirmwareUpdateJobNotFoundException(firmwareUpdateJobId))
+                .getSoftwareNameplateId();
+    }
+
+    /** With the versions, so that the approvers see more than the id of a submodel. */
+    private JobSubject subjectOf(UUID resourceId, String softwareNameplateId, String name, JwtAuthenticationToken jwt) {
+        var information = this.firmwareUpdateManager.getUpdateInformationOfResource(resourceId, jwt);
+        var target = information.getAvailableFirmwareVersions().stream()
+                .filter(version -> softwareNameplateId.equals(version.getSoftwareNameplateSubmodelId())).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Firmware '" + softwareNameplateId + "' is not available for the resource"));
+        return new JobSubject(name, softwareNameplateId, information.getCurrentFirmwareVersion().getVersion(),
+                target.getVersion());
+    }
+
     @Override
     public ResponseEntity<UpdateInformationResource> getUpdateInformationOfResource(UUID resourceId) {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
@@ -149,7 +171,7 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
     }
 
     @Override
-    @AuthorizedAsSlmOperator
+    @AuthorizedAsSlmUser // the guard checks who may start or request the job
     public ResponseEntity<GatedResourceJob> startFirmwareUpdateOnResource(UUID resourceId, String softwareNameplateIdBase64Encoded
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
@@ -158,8 +180,9 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
         var softwareNameplateId = IdEncoder.decode(softwareNameplateIdBase64Encoded);
         this.checkResourceAccess(resourceId, jwtAuthenticationToken);
         var operation = ResourceOperation.of(ResourceJobKind.FIRMWARE_UPDATE, resourceId);
-        this.resourceJobGuard.check(operation);
-        var gated = this.resourceJobGate.gate(operation, new GatedFirmwareUpdateJobHandler.Request(softwareNameplateId, null),
+        var gated = this.resourceJobGate.gate(operation, this.resourceJobGuard.needsApproval(operation),
+                () -> this.subjectOf(resourceId, softwareNameplateId, "Firmware", jwtAuthenticationToken),
+                new GatedFirmwareUpdateJobHandler.Request(softwareNameplateId, null),
                 jwtAuthenticationToken);
         if (gated.isPresent()) {
             return GatedResourceJobsRestController.accepted(gated.get());
@@ -170,14 +193,16 @@ public class FirmwareUpdatesRestController implements FirmwareUpdatesRestApi {
     }
 
     @Override
-    @AuthorizedAsSlmOperator
+    @AuthorizedAsSlmUser // the guard checks who may start or request the job
     public ResponseEntity<GatedResourceJob> activateFirmwareUpdateOnResource(UUID resourceId, UUID firmwareUpdateJobId
     ) throws Exception {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         this.checkJobOfResource(resourceId, firmwareUpdateJobId, jwtAuthenticationToken);
         var operation = ResourceOperation.of(ResourceJobKind.FIRMWARE_UPDATE, resourceId);
-        this.resourceJobGuard.check(operation);
-        var gated = this.resourceJobGate.gate(operation, new GatedFirmwareUpdateJobHandler.Request(null, firmwareUpdateJobId),
+        var gated = this.resourceJobGate.gate(operation, this.resourceJobGuard.needsApproval(operation),
+                () -> this.subjectOf(resourceId, this.softwareNameplateOf(resourceId, firmwareUpdateJobId),
+                        "Activate prepared firmware", jwtAuthenticationToken),
+                new GatedFirmwareUpdateJobHandler.Request(null, firmwareUpdateJobId),
                 jwtAuthenticationToken);
         if (gated.isPresent()) {
             return GatedResourceJobsRestController.accepted(gated.get());

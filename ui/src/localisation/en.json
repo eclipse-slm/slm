@@ -760,6 +760,7 @@
         "Deadline": "Deadline",
         "Actions": "Actions"
       },
+      "ResourceTitle": "Resource jobs waiting for approval or a production window",
       "NewInstance": "new instance",
       "Cancel": "Cancel job",
       "CancelTitle": "Cancel waiting job",
@@ -782,6 +783,11 @@
     },
     "Notice": {
       "Waiting": "Job waits for the production window of the resource"
+    },
+    "Approval": {
+      "Reason": "The resource is under change control.",
+      "NotRequested": "The job was not requested",
+      "ChangeRequest": "Change request"
     }
   }
 }

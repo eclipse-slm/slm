@@ -1,11 +1,5 @@
 package org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.module.SimpleModule;
-import tools.jackson.dataformat.yaml.YAMLMapper;
-import tools.jackson.module.kotlin.KotlinFeature;
-import tools.jackson.module.kotlin.KotlinModule;
-import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.ArrayMapNodeDeserializer;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOptionNotFoundException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersion;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.compose.DockerComposeDeploymentDefinition;
@@ -14,49 +8,216 @@ import org.eclipse.slm.service_management.features.service_offerings.api.service
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.yaml.snakeyaml.Yaml;
 
 import java.util.*;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 public final class DockerComposeFileParser {
 
     private final static Logger LOG = LoggerFactory.getLogger(DockerComposeFileParser.class);
 
-    public static DockerComposeFile parseComposeFile(String composeFileContentYaml) throws JacksonException {
-        SimpleModule module = new SimpleModule();
-        module.addDeserializer(DockerComposeFileVolume.class, new DockerComposeFileVolumeDeserializer());
-        module.addDeserializer(DockerComposeFileEnvironment.class, new ArrayMapNodeDeserializer(DockerComposeFileEnvironment.class));
-        module.addDeserializer(DockerComposeFileLabels.class, new ArrayMapNodeDeserializer(DockerComposeFileLabels.class));
-        module.addDeserializer(DockerComposeFileDependsOn.class, new DockerComposeFileDependsOnDeserializer());
-        var objectMapper = YAMLMapper.builder()
-                .addModule(new KotlinModule.Builder().disable(KotlinFeature.StrictNullChecks).build())
-                .addModule(module)
-                .build();
-        var dockerComposeFile = objectMapper.readValue(composeFileContentYaml, DockerComposeFile.class);
+    /** Host port or range of host ports */
+    private static final Pattern HOST_PORTS = Pattern.compile("([0-9]{1,5})(?:-([0-9]{1,5}))?");
 
-        return dockerComposeFile;
+    /**
+     * Set by Service Management or obsolete, therefore not passed on: the project name is the id of the service instance
+     * (undeployment finds the containers by it), {@code version} has no meaning for docker compose any more.
+     */
+    private static final Set<String> IGNORED_TOP_LEVEL_FIELDS = Set.of("name", "version");
+
+    /** Not passed on: with a fixed container name a service offering could be deployed only once per device. */
+    private static final Set<String> IGNORED_SERVICE_FIELDS = Set.of("container_name");
+
+    /**
+     * Checks that a deployable compose file can be generated from the deployment definition.
+     *
+     * @throws InvalidDockerComposeFileException if not (HTTP 400)
+     */
+    public static void validate(DockerComposeDeploymentDefinition deploymentDefinition) {
+        mergeComposeFileWithEnvFiles(
+                Objects.requireNonNullElse(deploymentDefinition.getComposeFile(), ""),
+                Objects.requireNonNullElse(deploymentDefinition.getDotEnvFile(), ""),
+                Objects.requireNonNullElse(deploymentDefinition.getEnvFiles(), Map.of()));
     }
 
-    public static Map<String, Object> composeFileToYAML (DockerComposeFile dockerComposeFile) throws JacksonException {
-        SimpleModule module = new SimpleModule();
-        module.addSerializer(DockerComposeFileDependsOn.class, new DockerComposeFileDependsOnSerializer());
-        var objectMapper = YAMLMapper.builder()
-                .addModule(new KotlinModule.Builder().disable(KotlinFeature.StrictNullChecks).build())
-                .addModule(module)
-                .build();
+    /**
+     * Reads a compose file. Fields that Service Management does not change are kept as they are, whether it knows them
+     * or not; docker compose on the target decides whether they are valid.
+     *
+     * @throws InvalidDockerComposeFileException if the content is no compose file (HTTP 400)
+     */
+    public static DockerComposeFile parseComposeFile(String composeFileContentYaml) {
+        var composeFile = DockerComposeYaml.load(composeFileContentYaml);
+        var composeFileAsText = DockerComposeYaml.loadAsText(composeFileContentYaml);
 
-        var dockerComposeFileAsString = objectMapper.writeValueAsString(dockerComposeFile);
+        var serviceDefinitions = map(composeFile.get("services"), "services");
+        if (serviceDefinitions.isEmpty()) {
+            throw new InvalidDockerComposeFileException("The compose file has no services");
+        }
+        var serviceDefinitionsAsText = map(composeFileAsText.get("services"), "services");
+        var services = new LinkedHashMap<String, DockerComposeFileService>();
+        serviceDefinitions.forEach((name, definition) -> {
+            var place = "services." + name;
+            services.put(name, parseService(place, map(definition, place), map(serviceDefinitionsAsText.get(name), place)));
+        });
 
-        Yaml yaml = new Yaml();
-        Map<String, Object> dockerComposeYaml = yaml.load(dockerComposeFileAsString);
+        var additional = without(composeFile, IGNORED_TOP_LEVEL_FIELDS, "");
+        additional.keySet().removeAll(Set.of("services", "volumes"));
 
-        return dockerComposeYaml;
+        return new DockerComposeFile(services, map(composeFile.get("volumes"), "volumes"), additional);
+    }
+
+    private static DockerComposeFileService parseService(String place, Map<String, Object> definition,
+                                                         Map<String, Object> definitionAsText) {
+        var image = definition.get("image");
+        if (image instanceof Map || image instanceof List) {
+            throw new InvalidDockerComposeFileException(place + ".image must be a string");
+        }
+        var ports = list(definition.get("ports"), place + ".ports");
+        ports.forEach(port -> checkPort(port, place + ".ports"));
+        var volumes = list(definition.get("volumes"), place + ".volumes");
+        volumes.forEach(volume -> checkVolume(volume, place + ".volumes"));
+
+        var additional = without(definition, IGNORED_SERVICE_FIELDS, place + ".");
+        additional.keySet().removeAll(Set.of("image", "ports", "environment", "volumes", "labels", "env_file"));
+
+        return new DockerComposeFileService(
+                image == null ? null : image.toString(),
+                ports,
+                new DockerComposeFileEnvironment(keyValuePairs(definition.get("environment"),
+                        definitionAsText.get("environment"), null, place + ".environment")),
+                volumes,
+                new DockerComposeFileLabels(keyValuePairs(definition.get("labels"),
+                        definitionAsText.get("labels"), "", place + ".labels")),
+                parseEnvFiles(definition.get("env_file"), place + ".env_file"),
+                additional);
+    }
+
+    private static Map<String, Object> without(Map<String, Object> definition, Set<String> ignoredFields, String place) {
+        var result = new LinkedHashMap<>(definition);
+        for (var field : ignoredFields) {
+            if (result.containsKey(field)) {
+                result.remove(field);
+                LOG.info("Field '{}{}' of the compose file is not passed on to the deployment", place, field);
+            }
+        }
+        return result;
+    }
+
+    private static Map<String, Object> map(Object value, String place) {
+        if (value == null) {
+            return new LinkedHashMap<>();
+        }
+        if (value instanceof Map<?, ?> map) {
+            var result = new LinkedHashMap<String, Object>();
+            map.forEach((key, entry) -> result.put(key.toString(), entry));
+            return result;
+        }
+        throw new InvalidDockerComposeFileException(place + " must be a mapping");
+    }
+
+    private static List<Object> list(Object value, String place) {
+        if (value == null) {
+            return new ArrayList<>();
+        }
+        if (value instanceof List<?> list) {
+            return new ArrayList<>(list);
+        }
+        throw new InvalidDockerComposeFileException(place + " must be a list");
+    }
+
+    private static void checkPort(Object port, String place) {
+        var valid = port instanceof Map<?, ?> longSyntax ? longSyntax.get("target") != null
+                : port instanceof String || port instanceof Number;
+        if (!valid) {
+            throw new InvalidDockerComposeFileException(place + " has an entry that is neither a port mapping like"
+                    + " \"8080:80\" nor a mapping with 'target'");
+        }
+    }
+
+    private static void checkVolume(Object volume, String place) {
+        var valid = volume instanceof Map<?, ?> longSyntax ? longSyntax.get("target") != null : volume instanceof String;
+        if (!valid) {
+            throw new InvalidDockerComposeFileException(place + " has an entry that is neither a volume like"
+                    + " \"data:/data\" nor a mapping with 'target'");
+        }
+    }
+
+    /**
+     * Environment variables or labels, defined as mapping or as list of {@code KEY=VALUE}.
+     *
+     * @param valueWithoutAssignment value of a list entry without {@code =}
+     */
+    private static Map<String, Object> keyValuePairs(Object value, Object valueAsText, String valueWithoutAssignment,
+                                                     String place) {
+        var result = new LinkedHashMap<String, Object>();
+        if (value instanceof List<?> list) {
+            for (var entry : list) {
+                if (entry == null || entry instanceof Map || entry instanceof List) {
+                    throw new InvalidDockerComposeFileException(place + " has an entry that is not of the form KEY=VALUE");
+                }
+                var keyValue = entry.toString().split("=", 2);
+                result.put(keyValue[0], keyValue.length == 2 ? keyValue[1] : valueWithoutAssignment);
+            }
+            return result;
+        }
+        var texts = map(valueAsText, place);
+        map(value, place).forEach((key, entry) -> {
+            if (entry instanceof Map || entry instanceof List) {
+                throw new InvalidDockerComposeFileException(place + "." + key + " must be a single value");
+            }
+            if (entry == null) {
+                result.put(key, "");
+            } else {
+                // Integers as written in the file: 0022 is not 18
+                result.put(key, entry instanceof Double ? entry.toString() : String.valueOf(texts.get(key)));
+            }
+        });
+        return result;
+    }
+
+    private static List<DockerComposeFileEnvFile> parseEnvFiles(Object value, String place) {
+        var result = new ArrayList<DockerComposeFileEnvFile>();
+        for (var entry : value instanceof String ? List.of(value) : list(value, place)) {
+            if (entry instanceof String path) {
+                result.add(new DockerComposeFileEnvFile(path, true));
+            } else if (entry instanceof Map<?, ?> longSyntax && longSyntax.get("path") instanceof String path) {
+                result.add(new DockerComposeFileEnvFile(path, !Boolean.FALSE.equals(longSyntax.get("required"))));
+            } else {
+                throw new InvalidDockerComposeFileException(place + " has an entry that is neither a file name nor a"
+                        + " mapping with 'path'");
+            }
+        }
+        return result;
+    }
+
+    /** Splits the short syntax of a port or volume at the colons outside of ${...} and [...] (IPv6 address). */
+    static List<String> splitShortSyntax(String shortSyntax) {
+        var parts = new ArrayList<String>();
+        var part = new StringBuilder();
+        var depth = 0;
+        for (var character : shortSyntax.toCharArray()) {
+            if (character == '{' || character == '[') {
+                depth++;
+            } else if (character == '}' || character == ']') {
+                depth--;
+            }
+            if (character == ':' && depth == 0) {
+                parts.add(part.toString());
+                part.setLength(0);
+            } else {
+                part.append(character);
+            }
+        }
+        parts.add(part.toString());
+        return parts;
     }
 
     public static DockerComposeFile generateDeployableComposeFileForServiceOffering(
             ServiceOfferingVersion serviceOfferingVersion,
             Collection<ServiceOptionValue> serviceOptionValues)
-            throws JacksonException, ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException {
+            throws ServiceOptionNotFoundException, InvalidServiceOfferingDefinitionException {
         if (!(serviceOfferingVersion.getDeploymentDefinition() instanceof DockerComposeDeploymentDefinition)) {
             throw new InvalidServiceOfferingDefinitionException("Compose file can only be generated for DockerComposeDeploymentDefinition and not for '"
                     + serviceOfferingVersion.getDeploymentDefinition().getClass() + "'");
@@ -126,7 +287,7 @@ public final class DockerComposeFileParser {
         return newEnvFile;
     }
 
-    public static DockerComposeFile mergeComposeFileWithEnvFiles(String composeFileYaml, String dotEnvFile, Map<String, String> envFiles) throws JacksonException {
+    public static DockerComposeFile mergeComposeFileWithEnvFiles(String composeFileYaml, String dotEnvFile, Map<String, String> envFiles) {
         // Replace variables from .env file in docker compose file content string
         var dotEnvVariables = DockerComposeFileParser.getKeyValuePairs(dotEnvFile);
         for (var dotEnvVariable : dotEnvVariables.entrySet())
@@ -151,17 +312,17 @@ public final class DockerComposeFileParser {
             var dockerComposeService = serviceEntry.getValue();
             for (var envFileReference : dockerComposeService.getEnvFiles())
             {
-                if (envFileKeyValuePairs.containsKey(envFileReference))
+                var path = envFileReference.getPath();
+                var keyValuePairs = envFileKeyValuePairs.getOrDefault(path,
+                        envFileKeyValuePairs.get(path.startsWith("./") ? path.substring(2) : path));
+                if (keyValuePairs != null)
                 {
-                    for (var envVarInFile : envFileKeyValuePairs.get(envFileReference).entrySet())
-                    {
-                        dockerComposeService.getEnvironment().put(envVarInFile.getKey(), envVarInFile.getValue());
-                    }
+                    dockerComposeService.getEnvironment().putAll(keyValuePairs);
                 }
-                else
+                else if (envFileReference.getRequired())
                 {
-                    throw new IllegalArgumentException("Env file '" + envFileReference + "' referenced in service '"
-                            + serviceEntry.getKey() + "', but env file was not provided in arguments");
+                    throw new InvalidDockerComposeFileException("Env file '" + path + "' referenced in service '"
+                            + serviceEntry.getKey() + "', but the env file is not part of the service offering version");
                 }
             }
             dockerComposeService.setEnvFiles(new ArrayList<>());
@@ -177,15 +338,10 @@ public final class DockerComposeFileParser {
         var lines = input.split("\\R");
         for (var line : lines)
         {
-            if (line.length() > 0 && !line.startsWith("#"))
+            if (!line.isBlank() && !line.startsWith("#"))
             {
-                String[] kv = line.split("=");
-                String key = kv[0].trim();
-                String value = "";
-                if (kv.length == 2) {
-                    value = kv[1].trim();
-                }
-                result.put(key, value);
+                String[] kv = line.split("=", 2);
+                result.put(kv[0].trim(), kv.length == 2 ? kv[1].trim() : "");
             }
         }
 
@@ -193,25 +349,44 @@ public final class DockerComposeFileParser {
     }
 
     public static DockerComposeFile replaceServiceOptionValuesForVolumes(List<ServiceOptionValue> serviceOptionValues, DockerComposeFile dockerComposeFile) {
-
         for (var service : dockerComposeFile.getServices().entrySet())
         {
-            for (int i = 0; i < service.getValue().getVolumes().size(); i++)
-            {
-                var volume = service.getValue().getVolumes().get(i);
-                var serviceOptionId = service.getKey() + "|" + volume.getTarget();
-                var optionalServiceOptionValue = serviceOptionValues
-                        .stream().filter(sov -> sov.getServiceOptionId().equals(serviceOptionId)).findAny();
-                if (optionalServiceOptionValue.isPresent())
-                {
-                    var serviceOptionValue = optionalServiceOptionValue.get();
-                    volume = new DockerComposeFileVolume(serviceOptionValue.getValue() + ":" + volume.getTarget());
-                    service.getValue().getVolumes().set(i, volume);
-                }
-            }
+            service.getValue().setVolumes(service.getValue().getVolumes().stream()
+                    .map(volume -> findServiceOptionValue(serviceOptionValues, service.getKey(), getVolumeTarget(volume))
+                            .map(serviceOptionValue -> withVolumeSource(volume, String.valueOf(serviceOptionValue.getValue())))
+                            .orElse(volume))
+                    .toList());
         }
 
         return dockerComposeFile;
+    }
+
+    private static Optional<ServiceOptionValue> findServiceOptionValue(List<ServiceOptionValue> serviceOptionValues,
+                                                                       String relation, String key) {
+        var serviceOptionId = relation + "|" + key;
+        return serviceOptionValues.stream().filter(sov -> sov.getServiceOptionId().equals(serviceOptionId)).findAny();
+    }
+
+    private static String getVolumeTarget(Object volume) {
+        return volume instanceof Map<?, ?> longSyntax ? String.valueOf(longSyntax.get("target"))
+                : new DockerComposeFileVolume(volume.toString()).getTarget();
+    }
+
+    /** The volume with another source; everything else (e.g. read-only) stays. */
+    private static Object withVolumeSource(Object volume, String source) {
+        if (volume instanceof Map<?, ?> longSyntax) {
+            var type = DockerComposeFileVolume.typeOfSource(source).getVolumeType();
+            var result = map(longSyntax, "volumes");
+            if (!type.equals(result.put("type", type))) {
+                // Options of the other type
+                result.keySet().removeAll(Set.of("bind", "volume", "tmpfs"));
+            }
+            result.put("source", source);
+            return result;
+        }
+        var shortSyntax = new DockerComposeFileVolume(volume.toString());
+        shortSyntax.setSource(source);
+        return shortSyntax.toVolumeString();
     }
 
     public static DockerComposeFile replaceServiceOptionValuesForLabels(List<ServiceOptionValue> serviceOptionValues, DockerComposeFile dockerComposeFile) {
@@ -252,23 +427,35 @@ public final class DockerComposeFileParser {
     public static DockerComposeFile replaceServiceOptionValuesForPortMappings(List<ServiceOptionValue> serviceOptionValues, DockerComposeFile dockerComposeFile) {
         for (var service : dockerComposeFile.getServices().entrySet())
         {
-            for (int i = 0; i < service.getValue().getPorts().size(); i++)
-            {
-                var portMapping = service.getValue().getPorts().get(i);
-                var containerPort = portMapping.split(":")[1];
-                var serviceOptionId = service.getKey() + "|" + containerPort;
-                var optionalServiceOptionValue = serviceOptionValues
-                        .stream().filter(sov -> sov.getServiceOptionId().equals(serviceOptionId)).findAny();
-                if (optionalServiceOptionValue.isPresent())
-                {
-                    var serviceOptionValue = optionalServiceOptionValue.get();
-                    portMapping = serviceOptionValue.getValue() + ":" + containerPort;
-                    service.getValue().getPorts().set(i, portMapping);
-                }
-            }
+            service.getValue().setPorts(service.getValue().getPorts().stream()
+                    .map(port -> findServiceOptionValue(serviceOptionValues, service.getKey(), getContainerPort(port))
+                            .map(serviceOptionValue -> withHostPort(port, String.valueOf(serviceOptionValue.getValue())))
+                            .orElse(port))
+                    .toList());
         }
 
         return dockerComposeFile;
+    }
+
+    /** Container port, with the protocol if the entry has one other than the default in long syntax (e.g. 53/udp). */
+    private static String getContainerPort(Object port) {
+        if (port instanceof Map<?, ?> longSyntax) {
+            var protocol = longSyntax.get("protocol");
+            return longSyntax.get("target") + (protocol == null || "tcp".equals(protocol) ? "" : "/" + protocol);
+        }
+        return splitShortSyntax(port.toString()).getLast();
+    }
+
+    /** The port mapping with another host port; everything else (e.g. the host IP) stays. */
+    private static Object withHostPort(Object port, String hostPort) {
+        if (port instanceof Map<?, ?> longSyntax) {
+            var result = map(longSyntax, "ports");
+            result.put("published", hostPort);
+            return result;
+        }
+        var parts = splitShortSyntax(port.toString());
+        var hostIp = parts.size() > 2 ? String.join(":", parts.subList(0, parts.size() - 2)) + ":" : "";
+        return hostIp + hostPort + ":" + parts.getLast();
     }
 
     public static HashMap<String, String> getServiceMetaData(DockerComposeFile deployableComposeFile) {
@@ -277,16 +464,32 @@ public final class DockerComposeFileParser {
         return serviceMetaData;
     }
 
+    /** The published host ports. Ports docker chooses itself or that depend on a variable of the target are not included. */
     public static List<Integer> getServicePorts(DockerComposeFile deployableComposeFile) {
         var exposedPorts = new ArrayList<Integer>();
         for (var service : deployableComposeFile.getServices().values()) {
-            for (var portMapping : service.getPorts()) {
-                var hostPort = portMapping.split(":")[0];
-                exposedPorts.add(Integer.parseInt(hostPort));
+            for (var port : service.getPorts()) {
+                exposedPorts.addAll(getHostPorts(port));
             }
         }
 
         return exposedPorts;
     }
-}
 
+    private static List<Integer> getHostPorts(Object port) {
+        String hostPorts;
+        if (port instanceof Map<?, ?> longSyntax) {
+            hostPorts = String.valueOf(longSyntax.get("published"));
+        } else {
+            var parts = splitShortSyntax(port.toString());
+            hostPorts = parts.size() < 2 ? "" : parts.get(parts.size() - 2);
+        }
+        var matcher = HOST_PORTS.matcher(hostPorts);
+        if (!matcher.matches()) {
+            return List.of();
+        }
+        var first = Integer.parseInt(matcher.group(1));
+        var last = matcher.group(2) == null ? first : Integer.parseInt(matcher.group(2));
+        return IntStream.rangeClosed(first, Math.min(last, 65535)).boxed().toList();
+    }
+}

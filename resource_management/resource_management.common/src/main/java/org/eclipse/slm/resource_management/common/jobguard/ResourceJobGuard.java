@@ -9,15 +9,27 @@ package org.eclipse.slm.resource_management.common.jobguard;
  *     ({@code slm-device}) and configured agent clients never start jobs
  *     ({@link org.eclipse.slm.common.restserver.access.SlmOperatorAccess}). Calls without authentication are internal
  *     flows of the resource management and pass.</li>
- *     <li>Change control: if the job changes a resource that is under change control (setting of the service
- *     management), it is refused with 409, because change requests do not cover jobs of the resource management yet.
- *     Admins ({@code slm-admin}) pass; this is logged.</li>
+ *     <li>Change control (setting of the service management): a job that changes a resource under change control needs
+ *     an approved change request, also for admins ({@link #needsApproval}). Agents may request such a job, because it
+ *     does not start before a person approved it.</li>
  * </ul>
- * Further checks before resource jobs (e.g. production windows) belong here as well.
  */
 public interface ResourceJobGuard {
 
     /**
+     * For jobs that change their targets.
+     *
+     * @return whether the job has to wait for the approval of a change request; false: it may start
+     * @throws org.springframework.security.access.AccessDeniedException (403) if the caller may not request the job
+     * @throws org.springframework.web.server.ResponseStatusException    (503) if the change control setting is unknown
+     */
+    boolean needsApproval(ResourceOperation operation);
+
+    /**
+     * For operations that run no job on the targets (e.g. register a capability without installing it), so that there is
+     * nothing to approve, and for jobs that only read: on a resource under change control only admins may change what
+     * the SLM knows about it.
+     *
      * @throws org.springframework.security.access.AccessDeniedException (403) if the caller may not start jobs
      * @throws ResourceUnderChangeControlException (409) if a target is under change control
      */

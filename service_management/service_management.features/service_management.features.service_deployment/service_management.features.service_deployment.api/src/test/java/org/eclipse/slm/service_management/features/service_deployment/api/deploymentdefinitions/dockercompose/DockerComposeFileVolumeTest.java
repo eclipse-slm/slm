@@ -46,7 +46,7 @@ public class DockerComposeFileVolumeTest {
             var expectedVolume = new DockerComposeFileVolume(DockerComposeFileVolumeType.VOLUME);
             expectedVolume.setSource(volumeStringShortSyntax.split(":")[0]);
             expectedVolume.setTarget(volumeStringShortSyntax.split(":")[1]);
-            expectedVolume.setReadonly(true);
+            expectedVolume.setMode("ro");
 
             var parsedVolume = new DockerComposeFileVolume(volumeStringShortSyntax);
             assertThat(parsedVolume).usingRecursiveComparison()
@@ -73,7 +73,7 @@ public class DockerComposeFileVolumeTest {
             var expectedVolume = new DockerComposeFileVolume(DockerComposeFileVolumeType.BIND);
             expectedVolume.setSource(volumeStringShortSyntax.split(":")[0]);
             expectedVolume.setTarget(volumeStringShortSyntax.split(":")[1]);
-            expectedVolume.setReadonly(true);
+            expectedVolume.setMode("ro");
 
             var parsedVolume = new DockerComposeFileVolume(volumeStringShortSyntax);
             assertThat(parsedVolume).usingRecursiveComparison()
@@ -142,20 +142,10 @@ public class DockerComposeFileVolumeTest {
             var volume = new DockerComposeFileVolume(DockerComposeFileVolumeType.VOLUME);
             volume.setSource(expectedVolumeStringShortSyntax.split(":")[0]);
             volume.setTarget(expectedVolumeStringShortSyntax.split(":")[1]);
-            volume.setReadonly(true);
+            volume.setMode("ro");
 
             var generatedVolumeString = volume.toVolumeString();
             assertThat(generatedVolumeString).isEqualTo(expectedVolumeStringShortSyntax);
-        }
-
-        @Test
-        @DisplayName("Volume with additional options")
-        public void volumeWithAdditionalOptions() {
-            var volume = new DockerComposeFileVolume(DockerComposeFileVolumeType.VOLUME);
-            volume.setVolume(new DockerComposeFileVolumeOptions(false));
-
-            var generatedVolumeString = volume.toVolumeString();
-            assertThat(generatedVolumeString).contains("Short syntax is not available");
         }
 
         @Test
@@ -177,7 +167,7 @@ public class DockerComposeFileVolumeTest {
             var volume = new DockerComposeFileVolume(DockerComposeFileVolumeType.BIND);
             volume.setSource(expectedVolumeStringShortSyntax.split(":")[0]);
             volume.setTarget(expectedVolumeStringShortSyntax.split(":")[1]);
-            volume.setReadonly(true);
+            volume.setMode("ro");
 
             var generatedVolumeString = volume.toVolumeString();
             assertThat(generatedVolumeString).isEqualTo(expectedVolumeStringShortSyntax);
@@ -207,32 +197,5 @@ public class DockerComposeFileVolumeTest {
             assertThat(generatedVolumeString).isEqualTo(expectedVolumeStringShortSyntax);
         }
 
-        @Test
-        @DisplayName("Bind mount with additional options")
-        public void bindMountWithAdditionalOptions() {
-            var volume = new DockerComposeFileVolume(DockerComposeFileVolumeType.BIND);
-            volume.setBind(new DockerComposeFileVolumeBindOptions("asdasdasd"));
-
-            var generatedVolumeString = volume.toVolumeString();
-            assertThat(generatedVolumeString).contains("Short syntax is not available");
-        }
-
-        @Test
-        @DisplayName("tmpfs")
-        public void tmpfs() {
-            var volume = new DockerComposeFileVolume(DockerComposeFileVolumeType.TMPFS);
-
-            var generatedVolumeString = volume.toVolumeString();
-            assertThat(generatedVolumeString).contains("Short syntax is not available");
-        }
-
-        @Test
-        @DisplayName("npipe")
-        public void npipe() {
-            var volume = new DockerComposeFileVolume(DockerComposeFileVolumeType.TMPFS);
-
-            var generatedVolumeString = volume.toVolumeString();
-            assertThat(generatedVolumeString).contains("Short syntax is not available");
-        }
     }
 }

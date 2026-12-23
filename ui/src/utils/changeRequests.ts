@@ -61,6 +61,8 @@ export function changeRequestActionIcon(action?: string | null): string {
         case 'UNDEPLOY': return 'mdi-delete-outline';
         case 'ROLLOUT': return 'mdi-arrow-up-circle-outline';
         case 'LOCAL_CHANGE': return 'mdi-chip';
+        case 'RESOURCE_JOB': return 'mdi-cog-play-outline';
+        case 'FIRMWARE_UPDATE': return 'mdi-memory';
         default: return 'mdi-help-circle-outline';
     }
 }

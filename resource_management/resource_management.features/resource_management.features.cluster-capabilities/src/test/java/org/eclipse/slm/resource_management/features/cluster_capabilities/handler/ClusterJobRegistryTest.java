@@ -95,6 +95,24 @@ class ClusterJobRegistryTest {
     }
 
     @Test
+    void operationIsUnfinishedUntilItsResultWasTakenOver() {
+        var id = service.getServiceId().toString();
+        submitCreateJob();
+        assertThat(registry.isUnfinished(id, ClusterJob.CORRELATION_TYPE_CREATE)).isTrue();
+        assertThat(registry.isUnfinished(id, ClusterJob.CORRELATION_TYPE_SCALE)).isFalse();
+
+        var event = mock(org.eclipse.slm.ansible_service.api.messaging.AnsibleJobEventMessage.class);
+        when(event.getJobId()).thenReturn(ansibleJobId);
+        when(event.getCorrelation()).thenReturn(new JobCorrelation(ClusterJob.CORRELATION_TYPE_CREATE, id));
+        var claimed = registry.claim(event).orElseThrow();
+        assertThat(registry.isRunning(id, ClusterJob.CORRELATION_TYPE_CREATE)).isFalse();
+        assertThat(registry.isUnfinished(id, ClusterJob.CORRELATION_TYPE_CREATE)).isTrue();
+
+        registry.completed(claimed);
+        assertThat(registry.isUnfinished(id, ClusterJob.CORRELATION_TYPE_CREATE)).isFalse();
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void submitSendsActionWithDefaultTimeoutCorrelationAndSortedConnectionTypes() {
         var job = submitCreateJob();

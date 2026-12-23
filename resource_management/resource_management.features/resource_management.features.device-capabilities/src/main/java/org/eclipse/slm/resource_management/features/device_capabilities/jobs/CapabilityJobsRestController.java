@@ -1,10 +1,12 @@
 package org.eclipse.slm.resource_management.features.device_capabilities.jobs;
 
+import org.eclipse.slm.resource_management.features.production_windows.jobs.JobSubject;
+import org.eclipse.slm.resource_management.features.capabilities.CapabilitiesManager;
 import org.eclipse.slm.resource_management.features.production_windows.jobs.ResourceJobGate;
 import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJobsRestController;
 import org.eclipse.slm.resource_management.features.production_windows.jobs.GatedResourceJob;
 import io.swagger.v3.oas.annotations.Operation;
-import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmOperator;
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmUser;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobGuard;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceJobKind;
 import org.eclipse.slm.resource_management.common.jobguard.ResourceOperation;
@@ -41,13 +43,17 @@ public class CapabilityJobsRestController {
 
     private final ResourceJobGate resourceJobGate;
 
+    private final CapabilitiesManager capabilitiesManager;
+
     @Autowired
     public CapabilityJobsRestController(CapabilityJobService capabilityJobService, ResourceJobGuard resourceJobGuard,
-                                        AccessControlService accessControlService, ResourceJobGate resourceJobGate) {
+                                        AccessControlService accessControlService, ResourceJobGate resourceJobGate,
+                                        CapabilitiesManager capabilitiesManager) {
         this.capabilityJobService = capabilityJobService;
         this.resourceJobGuard = resourceJobGuard;
         this.accessControlService = accessControlService;
         this.resourceJobGate = resourceJobGate;
+        this.capabilitiesManager = capabilitiesManager;
     }
 
     /**
@@ -60,6 +66,11 @@ public class CapabilityJobsRestController {
                 UserContext.fromJwt(jwtAuthenticationToken))) {
             throw new ResourceNotFoundException(resourceId);
         }
+    }
+
+    private JobSubject subjectOf(UUID capabilityId) {
+        var capability = this.capabilitiesManager.getCapabilityByIdOrThrow(capabilityId);
+        return JobSubject.of(capability.getName(), capabilityId.toString());
     }
 
     @RequestMapping(value = "/{resourceId}/capabilities/jobs", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -75,7 +86,7 @@ public class CapabilityJobsRestController {
     }
 
     @RequestMapping(value = "/{resourceId}/capabilities", method = RequestMethod.PUT)
-    @AuthorizedAsSlmOperator
+    @AuthorizedAsSlmUser // the guard checks who may start or request the job
     @Operation(summary = "Install capability on resource")
     public ResponseEntity<GatedResourceJob> installCapabilityOnDevice(
             @PathVariable(name = "resourceId")                                                   UUID resourceId,
@@ -89,9 +100,11 @@ public class CapabilityJobsRestController {
         OwnerGroupCheck.checkOwnerGroup(jwtAuthenticationToken, fullPathOwnerGroupId);
         this.checkResourceAccess(resourceId, jwtAuthenticationToken);
         var operation = ResourceOperation.of(ResourceJobKind.CAPABILITY_INSTALL, resourceId);
-        this.resourceJobGuard.check(operation);
-        if (!skipInstall) { // without an install no job runs on the resource
-            var gated = this.resourceJobGate.gate(operation, new GatedCapabilityJobHandler.Request(capabilityId,
+        if (skipInstall) { // no job runs on the resource
+            this.resourceJobGuard.check(operation);
+        } else {
+            var gated = this.resourceJobGate.gate(operation, this.resourceJobGuard.needsApproval(operation),
+                    () -> this.subjectOf(capabilityId), new GatedCapabilityJobHandler.Request(capabilityId,
                     forceInstall, fullPathOwnerGroupId, configParameters), jwtAuthenticationToken);
             if (gated.isPresent()) {
                 return GatedResourceJobsRestController.accepted(gated.get());
@@ -104,7 +117,7 @@ public class CapabilityJobsRestController {
     }
 
     @RequestMapping(value="/{resourceId}/capabilities", method = RequestMethod.DELETE)
-    @AuthorizedAsSlmOperator
+    @AuthorizedAsSlmUser // the guard checks who may start or request the job
     @Operation(summary = "Uninstall capability from resource")
     public ResponseEntity<GatedResourceJob> removeCapabilityFromDevice(
             @PathVariable(name = "resourceId")           UUID resourceId,
@@ -113,8 +126,8 @@ public class CapabilityJobsRestController {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
         this.checkResourceAccess(resourceId, jwtAuthenticationToken);
         var operation = ResourceOperation.of(ResourceJobKind.CAPABILITY_UNINSTALL, resourceId);
-        this.resourceJobGuard.check(operation);
-        var gated = this.resourceJobGate.gate(operation, GatedCapabilityJobHandler.Request.uninstall(capabilityId),
+        var gated = this.resourceJobGate.gate(operation, this.resourceJobGuard.needsApproval(operation),
+                () -> this.subjectOf(capabilityId), GatedCapabilityJobHandler.Request.uninstall(capabilityId),
                 jwtAuthenticationToken);
         if (gated.isPresent()) {
             return GatedResourceJobsRestController.accepted(gated.get());

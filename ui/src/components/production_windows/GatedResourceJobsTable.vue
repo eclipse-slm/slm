@@ -1,7 +1,7 @@
 <template>
   <base-material-card v-if="jobs.length > 0">
     <template #heading>
-      <overview-heading :text="t(`${prefix}.Jobs.Title`)" />
+      <overview-heading :text="t(`${prefix}.Jobs.ResourceTitle`)" />
     </template>
 
     <v-data-table
@@ -16,8 +16,8 @@
     >
       <template #item.kind="{ item }">
         <v-icon
-          icon="mdi-calendar-clock"
-          color="secondary"
+          :icon="isAwaitingApproval(item) ? 'mdi-account-clock-outline' : 'mdi-calendar-clock'"
+          :color="gatedJobStateColor(item.state)"
           size="18"
           class="mr-1"
         />
@@ -36,6 +36,14 @@
         {{ formatDateTime(item.deadline) }}
       </template>
       <template #item.actions="{ item }">
+        <v-btn
+          v-if="isAwaitingApproval(item) && item.requestedBy === userStore.userId"
+          icon="mdi-file-sign"
+          variant="text"
+          size="small"
+          :title="t(`${prefix}.Approval.ChangeRequest`)"
+          @click="gatedJobsStore.propose(item)"
+        />
         <v-btn
           icon="mdi-cancel"
           variant="text"
@@ -71,6 +79,9 @@ import ConfirmDialog from '@/components/base/ConfirmDialog.vue';
 import OverviewHeading from '@/components/base/OverviewHeading.vue';
 import { formatDateTime } from '@/utils/dateUtils';
 import { stackedCells } from '@/utils/stackedCells';
+import { gatedJobStateColor } from '@/utils/gatedJob';
+import { isAwaitingApproval } from '@/utils/resourceJobProposal';
+import { useUserStore } from '@/stores/userStore';
 import { useGatedResourceJobsStore } from '@/stores/gatedResourceJobsStore';
 import { useDeviceNamesStore } from '@/stores/deviceNamesStore';
 import { useResourceClustersStore } from '@/stores/resourceClustersStore';
@@ -79,6 +90,7 @@ const { t } = useI18n();
 const $toast = useToast();
 const gatedJobsStore = useGatedResourceJobsStore();
 const deviceNamesStore = useDeviceNamesStore();
+const userStore = useUserStore();
 const resourceClustersStore = useResourceClustersStore();
 const prefix = 'ProductionWindows';
 
