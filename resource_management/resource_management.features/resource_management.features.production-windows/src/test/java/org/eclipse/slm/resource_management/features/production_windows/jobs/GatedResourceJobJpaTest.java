@@ -17,13 +17,17 @@ import org.eclipse.slm.resource_management.common.jobguard.ResourceUnderChangeCo
 import org.eclipse.slm.resource_management.common.production_windows.ProductionWindowState;
 import org.eclipse.slm.resource_management.features.production_windows.ProductionWindows;
 import org.eclipse.slm.resource_management.features.production_windows.ProductionWindowsTestApplication;
+import org.eclipse.slm.vault.client.VaultClient;
+import org.eclipse.slm.vault.testing.VaultTestContainer;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.ActiveProfiles;
@@ -31,6 +35,8 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
@@ -39,6 +45,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -47,7 +54,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /** Gate and runner against the real database. */
@@ -56,10 +66,20 @@ import static org.mockito.Mockito.when;
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ContextConfiguration(classes = ProductionWindowsTestApplication.class)
+@Testcontainers
 class GatedResourceJobJpaTest {
+
+    @Container
+    private static final VaultTestContainer VAULT = new VaultTestContainer();
+    private static VaultClient vault;
 
     @Autowired
     private GatedResourceJobJpaRepository repository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private GatedResourceJobPayloads payloads;
 
     private final ProductionWindows windows = mock(ProductionWindows.class);
     private final ChangeControlClient changeControl = mock(ChangeControlClient.class);
@@ -92,10 +112,17 @@ class GatedResourceJobJpaTest {
     private GatedResourceJobRunner runner;
     private ResourceJobChangePlans plans;
 
+    @BeforeAll
+    static void createSecretsEngine() {
+        vault = VAULT.getVaultAdminClient();
+        vault.kv(GatedResourceJobPayloads.VAULT_ENGINE).createKvSecretEngine();
+    }
+
     @BeforeEach
     void setUp() {
+        payloads = spy(new GatedResourceJobPayloads(vault));
         gate = new ResourceJobGate(windows, repository, JsonMapper.builder().build(),
-                new GatedResourceJobNotifications(notifications), rights, changeControl, approvals);
+                new GatedResourceJobNotifications(notifications), rights, changeControl, approvals, payloads);
         var handler = new GatedResourceJobHandler() {
             @Override
             public Set<ResourceJobKind> kinds() {
@@ -142,6 +169,8 @@ class GatedResourceJobJpaTest {
 
     @AfterEach
     void cleanUp() {
+        repository.findAll().stream().map(GatedResourceJob::getPayloadRef).filter(Objects::nonNull)
+                .forEach(new GatedResourceJobPayloads(vault)::delete);
         repository.deleteAll();
     }
 
@@ -189,7 +218,88 @@ class GatedResourceJobJpaTest {
         runner.tick();
         assertThat(started).containsExactly("{\"resourceId\":\"r\"}");
         assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
-        assertThat(stored(job).getPayload()).isNull();
+        assertThat(payloadsInVault()).isEmpty();
+    }
+
+    private static List<String> payloadsInVault() {
+        return vault.kv(GatedResourceJobPayloads.VAULT_ENGINE)
+                .listSecretKeysOfPath(GatedResourceJobPayloads.VAULT_FOLDER);
+    }
+
+    private static final String SECRET = "invented-Passw0rd";
+
+    private GatedResourceJob waitingWithSecret() {
+        return gate.gate(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE, cluster, member),
+                Map.of("password", SECRET), user).orElseThrow();
+    }
+
+    private String databaseRows() {
+        return jdbc.queryForList("select * from gated_resource_job").toString();
+    }
+
+    @Test
+    void payloadIsOnlyInVaultAndReachesTheStartedJob() {
+        waitingWithSecret();
+        var approved = gate.awaitApproval(ResourceOperation.of(ResourceJobKind.CLUSTER_SCALE, UUID.randomUUID()),
+                JobSubject.of("worker", "w-1"), Map.of("password", SECRET), user);
+        assertThat(databaseRows()).contains(approved.getId().toString()).doesNotContain(SECRET);
+        assertThat(payloadsInVault()).hasSize(2);
+
+        gate.cancel(stored(approved), "user-1");
+        assertThat(payloadsInVault()).hasSize(1);
+        window(member, true);
+        runner.tick();
+        assertThat(started).containsExactly("{\"password\":\"" + SECRET + "\"}");
+        assertThat(databaseRows()).doesNotContain(SECRET);
+        assertThat(payloadsInVault()).isEmpty();
+    }
+
+    @Test
+    void nothingIsStoredWithoutVault() {
+        doThrow(new IllegalStateException(SECRET)).when(payloads).write(any(), any());
+        assertThatThrownBy(this::waitingWithSecret).hasNoCause().hasMessageNotContaining(SECRET)
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+        assertThat(repository.count()).isZero();
+    }
+
+    @Test
+    void keepsWaitingWhileVaultIsDown() {
+        var job = waiting();
+        window(member, true);
+        doThrow(new IllegalStateException("down")).when(payloads).read(any());
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.WAITING);
+        assertThat(stored(job).getLastEvaluation()).contains("Vault");
+
+        doCallRealMethod().when(payloads).read(any());
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.STARTED);
+    }
+
+    @Test
+    void jobWithoutItsPayloadFails() {
+        var job = waiting();
+        payloads.delete(stored(job).getPayloadRef());
+        window(member, true);
+        runner.tick();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.FAILED);
+        assertThat(started).isEmpty();
+    }
+
+    @Test
+    void payloadIsDeletedLaterIfVaultIsDownAtTheEnd() {
+        var job = waiting();
+        doThrow(new IllegalStateException("down")).when(payloads).delete(any());
+        gate.cancel(stored(job), "user-1");
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.CANCELLED);
+        assertThat(payloadsInVault()).hasSize(1);
+
+        doCallRealMethod().when(payloads).delete(any());
+        runner.tick();
+        assertThat(payloadsInVault()).isEmpty();
+        assertThat(stored(job).getPayloadRef()).isNull();
+        assertThat(stored(job).getState()).isEqualTo(GatedResourceJobState.CANCELLED);
     }
 
     private GatedResourceJob unapproved() {
@@ -384,7 +494,7 @@ class GatedResourceJobJpaTest {
     void endedJobsCannotBeApproved() {
         var job = unapproved();
         gate.cancel(stored(job), "user-1");
-        assertThat(stored(job).getPayload()).isNull();
+        assertThat(stored(job).getPayloadRef()).isNull();
         assertThatThrownBy(() -> gate.approved(stored(job), UUID.randomUUID()))
                 .isInstanceOf(ResponseStatusException.class);
         var forgotten = stored(unapproved());

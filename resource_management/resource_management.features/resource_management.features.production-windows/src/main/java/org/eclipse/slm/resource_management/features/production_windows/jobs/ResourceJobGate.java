@@ -66,21 +66,22 @@ public class ResourceJobGate {
     private final RequesterRights requesterRights;
     private final ChangeControlClient changeControlClient;
     private final ResourceChangeApprovals approvals;
+    private final GatedResourceJobPayloads payloads;
     private final Clock clock;
 
     @Autowired
     public ResourceJobGate(ProductionWindows productionWindows, GatedResourceJobJpaRepository repository,
                            ObjectMapper objectMapper, GatedResourceJobNotifications notifications,
                            RequesterRights requesterRights, ChangeControlClient changeControlClient,
-                           ResourceChangeApprovals approvals) {
+                           ResourceChangeApprovals approvals, GatedResourceJobPayloads payloads) {
         this(productionWindows, repository, objectMapper, notifications, requesterRights, changeControlClient,
-                approvals, Clock.systemUTC());
+                approvals, payloads, Clock.systemUTC());
     }
 
     ResourceJobGate(ProductionWindows productionWindows, GatedResourceJobJpaRepository repository,
                     ObjectMapper objectMapper, GatedResourceJobNotifications notifications,
                     RequesterRights requesterRights, ChangeControlClient changeControlClient,
-                    ResourceChangeApprovals approvals, Clock clock) {
+                    ResourceChangeApprovals approvals, GatedResourceJobPayloads payloads, Clock clock) {
         this.productionWindows = productionWindows;
         this.repository = repository;
         this.objectMapper = objectMapper;
@@ -88,6 +89,7 @@ public class ResourceJobGate {
         this.requesterRights = requesterRights;
         this.changeControlClient = changeControlClient;
         this.approvals = approvals;
+        this.payloads = payloads;
         this.clock = clock;
     }
 
@@ -104,7 +106,7 @@ public class ResourceJobGate {
     }
 
     /**
-     * @param payload what the {@link GatedResourceJobHandler} needs to start the job later, stored as JSON
+     * @param payload what the {@link GatedResourceJobHandler} needs to start the job later, stored as JSON in Vault
      * @return the waiting job, or empty if the caller shall start the job now
      * @throws ResponseStatusException 409 if a job already waits for one of the resources
      */
@@ -118,7 +120,7 @@ public class ResourceJobGate {
         var now = this.clock.instant();
         var job = this.newJob(operation, payload, jwt, now);
         waitFor(job, states, now);
-        var saved = this.repository.save(job);
+        var saved = this.store(job);
         LOG.info("{} on {} waits for the production window as gated job [id='{}']: {}", operation.kind(),
                 operation.resourceIds(), saved.getId(), saved.getLastEvaluation());
         return Optional.of(saved);
@@ -135,6 +137,31 @@ public class ResourceJobGate {
         job.setAccessChecked(this.requesterRights.accessible(operation.resourceIds(), user, AccessMode.WRITE));
         job.setCreated(Date.from(now));
         return job;
+    }
+
+    /** Stores a new job, its payload only in Vault. Without Vault nothing is stored. */
+    private GatedResourceJob store(GatedResourceJob job) {
+        var ref = UUID.randomUUID();
+        try {
+            this.payloads.write(ref, job.getPayload());
+        } catch (RuntimeException e) {
+            LOG.warn("{} on {} not stored, its parameters could not be written to Vault ({})", job.getKind(),
+                    job.getResourceIds(), e.getClass().getSimpleName());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "The parameters of the job could not be stored in Vault, try again later");
+        }
+        job.setPayloadRef(ref);
+        try {
+            return this.repository.save(job);
+        } catch (RuntimeException e) {
+            try {
+                this.payloads.delete(ref);
+            } catch (RuntimeException deleteFailure) {
+                LOG.warn("Parameters [ref='{}'] of a job that was not stored remain in Vault ({})", ref,
+                        deleteFailure.getClass().getSimpleName());
+            }
+            throw e;
+        }
     }
 
     private static void waitFor(GatedResourceJob job, List<ProductionWindowState> states, Instant now) {
@@ -164,7 +191,7 @@ public class ResourceJobGate {
         job.setContentHash(hashOf(job));
         job.setDeadline(Date.from(now.plus(APPROVAL_TIMEOUT)));
         job.setLastEvaluation("Waits for the approval of a change request");
-        var saved = this.repository.save(job);
+        var saved = this.store(job);
         LOG.info("{} on {} waits for approval as gated job [id='{}']", operation.kind(), operation.resourceIds(),
                 saved.getId());
         return saved;
@@ -419,6 +446,30 @@ public class ResourceJobGate {
         return states.stream().map(ProductionWindowState::pollIntervalSeconds).min(Integer::compare).orElse(0);
     }
 
+    /** The payload of a job from Vault, empty if it does not exist (any more); throws if Vault cannot be asked. */
+    Optional<String> readPayload(GatedResourceJob job) {
+        return job.getPayloadRef() == null ? Optional.empty() : this.payloads.read(job.getPayloadRef());
+    }
+
+    /**
+     * Deletes the payload of an ended job. If that fails, the job keeps its reference and
+     * {@link GatedResourceJobRunner} tries again.
+     */
+    GatedResourceJob deletePayload(GatedResourceJob job) {
+        if (job.getPayloadRef() == null) {
+            return job;
+        }
+        try {
+            this.payloads.delete(job.getPayloadRef());
+            job.setPayloadRef(null);
+            return this.repository.saveAndFlush(job);
+        } catch (RuntimeException e) {
+            LOG.warn("Parameters of gated job [id='{}'] not deleted, trying again later ({})", job.getId(),
+                    e.getClass().getSimpleName());
+            return job;
+        }
+    }
+
     /** Reads the payload given to {@link #gate}, for the {@link GatedResourceJobHandler}. */
     public <T> T payloadOf(GatedResourceJob job, Class<T> type) {
         return this.objectMapper.readValue(job.getPayload(), type);
@@ -444,10 +495,9 @@ public class ResourceJobGate {
         job.setState(state);
         job.setFinishedAt(Date.from(this.clock.instant()));
         job.setFailure(shorten(failure));
-        // the parameters may contain passwords and are not needed any more
-        job.setPayload(null);
         LOG.info("Gated job [id='{}'] {} {}", job.getId(), state, failure == null ? "" : failure);
-        var saved = this.repository.saveAndFlush(job);
+        // the parameters may contain passwords and are not needed any more
+        var saved = this.deletePayload(this.repository.saveAndFlush(job));
         this.notifications.finished(saved);
         return saved;
     }
