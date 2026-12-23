@@ -1,5 +1,7 @@
 package org.eclipse.slm.resource_management.common.resources.search;
 
+import com.sun.net.httpserver.HttpServer;
+import org.eclipse.digitaltwin.aas4j.v3.model.Endpoint;
 import org.eclipse.digitaltwin.aas4j.v3.model.KeyTypes;
 import org.eclipse.digitaltwin.aas4j.v3.model.Reference;
 import org.eclipse.digitaltwin.aas4j.v3.model.ReferenceTypes;
@@ -26,7 +28,11 @@ import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepositor
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,6 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -201,5 +208,58 @@ class ResourceSearchDataUpdaterTest {
         updater.readMissing();
         verify(shells, times(1)).streamAllShells();
         verify(searchData, never()).deleteAllById(any());
+    }
+
+    @Test
+    void theTokenIsSentOnlyIfEveryEndpointIsTrusted() throws Exception {
+        var keycloak = mock(KeycloakServiceClient.class);
+        when(keycloak.getJwtAuthentication()).thenReturn(new JwtAuthenticationToken(
+                Jwt.withTokenValue("secret").header("alg", "none").claim("sub", "rm").build()));
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("keycloak", keycloak);
+        var authorizations = new CopyOnWriteArrayList<String>();
+        var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            authorizations.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            var port = server.getAddress().getPort();
+            updater = new ResourceSearchDataUpdater(searchData, resources, shells, registry, submodels,
+                    beans.getBeanProvider(KeycloakServiceClient.class), "https://slm.example/resource-management",
+                    new String[]{"localhost:" + port}, Duration.ZERO);
+            var trusted = endpoint("SUBMODEL-3.0", "http://localhost:" + port + "/submodels/x");
+            // The client takes the first submodel endpoint, not the first endpoint
+            var other = endpoint("OTHER-1.0", "http://localhost:" + port + "/submodels/x");
+            var foreign = endpoint("SUBMODEL-3.0", "http://127.0.0.1:" + port + "/submodels/x");
+
+            remoteNameplate("own", trusted);
+            device("1.0", "own");
+            updater.refreshAll();
+            assertThat(authorizations).isNotEmpty().allMatch("Bearer secret"::equals);
+
+            authorizations.clear();
+            descriptors.clear();
+            remoteNameplate("mixed", other, foreign);
+            devices.clear();
+            device("1.0", "mixed");
+            updater.refreshAll();
+            assertThat(authorizations).isNotEmpty().allMatch("null"::equals);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private static Endpoint endpoint(String type, String url) {
+        return new DefaultEndpoint.Builder()._interface(type)
+                .protocolInformation(new DefaultProtocolInformation.Builder().href(url).build()).build();
+    }
+
+    private void remoteNameplate(String id, Endpoint... endpoints) {
+        descriptors.add(new DefaultSubmodelDescriptor.Builder().id(id)
+                .semanticId(reference(KeyTypes.GLOBAL_REFERENCE, IDTASubmodelTemplates.NAMEPLATE_V3_SUBMODEL_SEMANTIC_ID))
+                .endpoints(List.of(endpoints)).build());
     }
 }

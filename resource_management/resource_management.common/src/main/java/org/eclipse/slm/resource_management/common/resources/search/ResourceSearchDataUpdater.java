@@ -17,6 +17,7 @@ import org.eclipse.slm.aas.clients.submodelrepository.SubmodelRepositoryClientFa
 import org.eclipse.slm.aas.clients.submodelservice.SubmodelEndpoints;
 import org.eclipse.slm.aas.submodeltemplates.IDTASubmodelTemplates;
 import org.eclipse.slm.common.keycloak.client.KeycloakServiceClient;
+import org.eclipse.slm.resource_management.common.aas.TrustedHosts;
 import org.eclipse.slm.resource_management.common.aas.AasClientSupport;
 import org.eclipse.slm.resource_management.common.aas.ResourceAas;
 import org.eclipse.slm.resource_management.common.aas.ResourceAccess;
@@ -38,13 +39,10 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -89,7 +87,7 @@ public class ResourceSearchDataUpdater {
     private final SubmodelRegistryClient submodelRegistry;
     private final SubmodelRepositoryClient submodelRepository;
     private final ObjectProvider<KeycloakServiceClient> keycloakServiceClient;
-    private final Set<String> trustedHosts = new HashSet<>();
+    private final TrustedHosts trustedHosts;
     private final Duration refreshInterval;
 
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
@@ -124,9 +122,7 @@ public class ResourceSearchDataUpdater {
         this.submodelRegistry = submodelRegistry;
         this.submodelRepository = submodelRepository;
         this.keycloakServiceClient = keycloakServiceClient;
-        Optional.ofNullable(URI.create(deploymentUrl).getHost()).ifPresent(this.trustedHosts::add);
-        Arrays.stream(trustedHosts).map(String::strip).map(host -> host.replaceFirst(":\\d+$", ""))
-                .filter(host -> !host.isEmpty()).forEach(this.trustedHosts::add);
+        this.trustedHosts = new TrustedHosts(deploymentUrl, trustedHosts);
         this.refreshInterval = refreshInterval;
     }
 
@@ -333,9 +329,10 @@ public class ResourceSearchDataUpdater {
             if (AasClientSupport.isHostedInRepository(endpoint, this.submodelRepository.baseUrl())) {
                 return this.submodelRepository.findSubmodel(descriptor.getId());
             }
-            var config = new AasClientConfig("http://remote", this.authentication(endpoint), false,
+            var config = new AasClientConfig("http://remote", this.authentication(descriptor), false,
                     Duration.ofSeconds(3), Duration.ofSeconds(10), AasClientSupport.API_VERSION, null);
-            return Optional.ofNullable(SubmodelEndpoints.forDescriptor(descriptor, config).getSubmodel());
+            // A redirect could lead to a host that was not checked
+            return Optional.ofNullable(SubmodelEndpoints.forDescriptor(descriptor, config, 0, false).getSubmodel());
         } catch (Exception e) {
             LOG.warn("Submodel '{}' cannot be read: {}", descriptor.getId(), e.toString());
             return Optional.empty();
@@ -343,10 +340,9 @@ public class ResourceSearchDataUpdater {
     }
 
     /** Our token, only for the trusted hosts: the URL comes from the registry. */
-    private AuthRequestInterceptor authentication(String endpoint) throws Exception {
-        var host = endpoint == null ? null : URI.create(endpoint).getHost();
+    private AuthRequestInterceptor authentication(SubmodelDescriptor descriptor) throws Exception {
         var keycloak = this.keycloakServiceClient.getIfAvailable();
-        return host != null && keycloak != null && this.trustedHosts.contains(host)
+        return keycloak != null && this.trustedHosts.trusts(descriptor)
                 ? new JwtAuthenticationTokenAuthRequestInterceptor(keycloak.getJwtAuthentication()) : null;
     }
 
