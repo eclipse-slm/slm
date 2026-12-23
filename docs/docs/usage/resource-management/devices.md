@@ -89,14 +89,15 @@ Devices > All devices > Locations
 :::
 
 This view shows for every location how many devices stand there and how many of them have a firmware update. Click a
-location to list its devices. **Add location** creates a location. The menu of a location (three dots) adds a location
-below it, edits it or deletes it. Assign a device on its page with **Change** next to its location, or many devices at
+location to list its devices. Administrators (role `slm-admin`) manage the locations: **Add location** creates a
+location, and the menu of a location (three dots) adds a location below it, edits it or deletes it. All users see the
+locations and assign their devices to them. Assign a device on its page with **Change** next to its location, or many devices at
 once in the list with **Set location**.
 
 Devices can be assigned to a location. Locations form a tree, for example plant, hall and line: each can have a parent
 location and one of the levels site, area or line (in the API `SITE`, `AREA` and `LINE`); both are optional. Names are unique below the same parent.
 Locations can also be created by the [importer](/docs/getting-started/import#resource-management) from the `Locations`
-sheet.
+sheet, if an administrator runs the import.
 
 A location can only be deleted when no devices are assigned to it and no other locations are below it.
 

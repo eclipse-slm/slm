@@ -1,5 +1,6 @@
 package org.eclipse.slm.resource_management.common.location;
 
+import org.eclipse.slm.common.restserver.annotations.AuthorizedAsSlmAdmin;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -38,6 +39,7 @@ public class LocationRestController {
     }
 
     @RequestMapping(value = "", method = RequestMethod.POST)
+    @AuthorizedAsSlmAdmin
     @Operation(summary = "Add new Location")
     public ResponseEntity<Location> addLocation(
             @RequestParam(name = "name", required = true)   String name,
@@ -50,6 +52,7 @@ public class LocationRestController {
     }
 
     @RequestMapping(value = "/{locationId}", method = RequestMethod.PUT)
+    @AuthorizedAsSlmAdmin
     @Operation(summary = "Add new Location with id or change an existing one",
             description = "Without parentId or level, an existing location keeps its own. An empty value removes it: "
                     + "with an empty parentId the location becomes a top level one.")
@@ -82,6 +85,7 @@ public class LocationRestController {
     }
 
     @RequestMapping(value = "", method = RequestMethod.DELETE)
+    @AuthorizedAsSlmAdmin
     @Operation(summary = "Delete Location",
             description = "Refused with 409 while other locations or devices are attached to it.")
     public ResponseEntity<Void> deleteLocation(

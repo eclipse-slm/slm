@@ -5,6 +5,7 @@
       <span><i class="bg-chart-3" />{{ $t('devices.state.UPDATE_AVAILABLE') }}</span>
       <v-spacer />
       <v-btn
+        v-if="isAdmin"
         id="location-add"
         prepend-icon="mdi-plus"
         @click="edit()"
@@ -17,7 +18,7 @@
       v-if="tree.length === 0"
       icon="mdi-map-marker-outline"
       :title="$t('devices.locations.empty')"
-      :text="$t('devices.locations.emptyText')"
+      :text="$t(isAdmin ? 'devices.locations.emptyText' : 'devices.locations.emptyTextUser')"
     />
 
     <v-card
@@ -33,7 +34,10 @@
         </h2>
         <span class="text-muted">{{ $t('devices.locations.count', {count: $n(sum(site).devices), updates: $n(sum(site).updates)}) }}</span>
         <v-spacer />
-        <RowActionsMenu :items="actions(site)" />
+        <RowActionsMenu
+          v-if="isAdmin"
+          :items="actions(site)"
+        />
       </header>
       <div class="slm-tiles">
         <div
@@ -62,7 +66,7 @@
             <small class="text-muted">{{ area.updates ? $t('devices.locations.updates', {count: $n(area.updates)}) : area.devices ? $t('devices.upToDate') : $t('devices.locations.noDevices') }}</small>
           </router-link>
           <RowActionsMenu
-            v-if="area.node"
+            v-if="area.node && isAdmin"
             :items="actions(area.node)"
           />
         </div>
@@ -99,7 +103,7 @@
 
 <script setup lang="ts">
 /** All locations with the number of devices and available updates. A tile opens the list of its devices. */
-import {ref, watch} from 'vue';
+import {computed, ref, watch} from 'vue';
 import {useI18n} from 'vue-i18n';
 import {useDebounceFn} from '@vueuse/core';
 import locationsApi, {type DeviceLocation} from '@/api/resource-management/locationsApi';
@@ -110,6 +114,7 @@ import LocationDialog from '@/components/resources/list/LocationDialog.vue';
 import {useLocations} from '@/components/resources/useLocations';
 import RowActionsMenu from '@/components/tables/RowActionsMenu.vue';
 import {useResourceDevicesStore} from '@/stores/resourceDevicesStore';
+import {useUserStore} from '@/stores/userStore';
 import {requestErrorText} from '@/utils/bulkRun';
 import {flatten, type LocationNode} from '@/utils/locations';
 import {useToast} from '@/utils/toast';
@@ -118,6 +123,8 @@ const {t} = useI18n();
 const $toast = useToast();
 const store = useResourceDevicesStore();
 const {tree} = useLocations();
+// Only administrators manage locations (checked by the server)
+const isAdmin = computed(() => useUserStore().userRoles.includes('slm-admin'));
 const summary = ref<DeviceSummary>();
 const editing = ref<Partial<DeviceLocation>>();
 const deleting = ref<DeviceLocation>();
