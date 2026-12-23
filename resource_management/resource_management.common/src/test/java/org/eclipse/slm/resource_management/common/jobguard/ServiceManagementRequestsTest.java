@@ -105,4 +105,16 @@ class ServiceManagementRequestsTest {
                     .isNotInstanceOf(ProposalRefusedException.class).isInstanceOf(RuntimeException.class);
         }
     }
+
+    @Test
+    void aServiceManagementThatDoesNotAnswerIsNotWaitedForForever() throws Exception {
+        try (var silent = new java.net.ServerSocket(0)) {
+            var client = ServiceManagementRequests.restClient("http://localhost:" + silent.getLocalPort(),
+                    java.time.Duration.ofMillis(300));
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10),
+                    () -> org.assertj.core.api.Assertions.assertThatThrownBy(
+                            () -> client.get().uri("/x").retrieve().toBodilessEntity())
+                            .isInstanceOf(org.springframework.web.client.ResourceAccessException.class));
+        }
+    }
 }
