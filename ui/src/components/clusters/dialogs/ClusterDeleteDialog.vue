@@ -14,7 +14,7 @@
           v-if="services.length > 0"
           type="error"
         >
-          {{ $t('devices.clusters.deleteBlocked', {name: cluster.name, count: $n(services.length)}) }}
+          {{ $t('devices.clusters.deleteBlocked', {name: cluster.name, count: $n(services.length)}, services.length) }}
           <ul class="ml-5 mt-2">
             <li
               v-for="service in services"

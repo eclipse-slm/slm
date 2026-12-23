@@ -5,6 +5,9 @@
   "empty": "No services yet",
   "emptyText": "Pick a service from the catalog and deploy it to a device.",
   "loadFailed": "The services could not be loaded",
+  "openFailed": "The service could not be loaded",
+  "openFailedText": "SLM did not answer as expected. Try again in a moment.",
+  "retry": "Try again",
   "notFound": "Service not found",
   "notFoundText": "It was removed, or you have no access to it.",
   "showAll": "Show all",
@@ -105,7 +108,7 @@
     "ABORTED": "Aborted"
   },
   "log": {
-    "count": "{n} entries",
+    "count": "{n} entry | {n} entries",
     "verify": "Verify chain",
     "intact": "Chain intact",
     "broken": "Chain broken",

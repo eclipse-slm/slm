@@ -1,6 +1,17 @@
 <template>
   <base-empty-state
-    v-if="missing"
+    v-if="failedToLoad"
+    icon="mdi-cloud-alert-outline"
+    :title="$t('devices.openFailed')"
+    :text="$t('devices.openFailedText')"
+  >
+    <v-btn @click="load(id)">
+      {{ $t('devices.retry') }}
+    </v-btn>
+  </base-empty-state>
+
+  <base-empty-state
+    v-else-if="missing"
     icon="mdi-monitor-off"
     :title="$t('devices.notFound')"
     :text="$t('devices.notFoundText')"
@@ -133,6 +144,7 @@ const {locationPath} = useLocations();
 
 const id = computed(() => route.params.id as string);
 const missing = ref(false);
+const failedToLoad = ref(false);
 const showDelete = ref(false);
 const showLocation = ref(false);
 
@@ -173,13 +185,19 @@ const actions = computed(() => [
   }},
 ]);
 
-watch(id, async next => {
+async function load(next: string) {
+  missing.value = false;
+  failedToLoad.value = false;
+  const found = await store.loadDevice(next);
+  if (id.value === next && !found && !store.resourceById(next)) {
+    failedToLoad.value = Boolean(store.failedDevices[next]);
+    missing.value = !failedToLoad.value;
+  }
+}
+
+watch(id, next => {
   if (next) {
-    missing.value = false;
-    const found = await store.loadDevice(next);
-    if (id.value === next) {
-      missing.value = !found && !store.resourceById(next);
-    }
+    void load(next);
   }
 }, {immediate: true});
 

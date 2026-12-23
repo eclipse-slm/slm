@@ -201,9 +201,10 @@ Promise.all([
 });
 watch(() => resourceDevicesStore.revision, useDebounceFn(loadSummary, 1000, {maxWait: 5000}));
 
+const targets = computed(() => new Set(services.value.map(({resourceId}) => resourceId)).size);
 const kpis = computed(() => [
   {title: t('shell.searchDevices'), value: summary.value?.total, text: t('dashboard.withUpdate', {count: n(summary.value?.updateAvailable ?? 0)}), to: '/resources/instances'},
-  {title: t('dashboard.services'), value: servicesUnknown.value ? undefined : services.value.length, text: servicesUnknown.value ? t('services.loadFailed') : t('dashboard.onDevices', {count: n(new Set(services.value.map(({resourceId}) => resourceId)).size)}), to: '/services/instances'},
+  {title: t('dashboard.services'), value: servicesUnknown.value ? undefined : services.value.length, text: servicesUnknown.value ? t('services.loadFailed') : t('dashboard.onDevices', {count: n(targets.value)}, targets.value), to: '/services/instances'},
   {title: t('dashboard.changes'), value: changesUnknown.value ? undefined : changeRequests.value.length, text: t('dashboard.waiting'), to: '/change-requests'},
   {title: t('dashboard.failedJobs'), value: jobsUnknown.value ? undefined : failed.value.length, text: t('dashboard.today'), to: '/jobs'},
 ]);
@@ -237,7 +238,7 @@ const attention = computed(() => [
     key: 'location',
     icon: 'mdi-map-marker-off-outline',
     color: undefined,
-    title: t('dashboard.withoutLocation', {count: n(summary.value.withoutLocation)}),
+    title: t('dashboard.withoutLocation', {count: n(summary.value.withoutLocation)}, summary.value.withoutLocation),
     text: t('dashboard.assignLocation'),
     to: '/resources/instances?condition=NO_LOCATION',
   }] : []),
@@ -245,7 +246,7 @@ const attention = computed(() => [
     key: 'discovery',
     icon: 'mdi-radar',
     color: undefined,
-    title: t('dashboard.found', {count: n(discoveryStore.discoveredResources.length)}),
+    title: t('dashboard.found', {count: n(discoveryStore.discoveredResources.length)}, discoveryStore.discoveredResources.length),
     text: t('dashboard.inbox'),
     to: '/discovery/inbox',
   }] : []),

@@ -32,7 +32,7 @@
             {{ site.name }}
           </router-link>
         </h2>
-        <span class="text-muted">{{ $t('devices.locations.count', {count: $n(sum(site).devices), updates: $n(sum(site).updates)}) }}</span>
+        <span class="text-muted">{{ $t('devices.locations.count', {count: $n(sum(site).devices), updates: $n(sum(site).updates)}, sum(site).devices) }}</span>
         <v-spacer />
         <RowActionsMenu
           v-if="isAdmin"
@@ -51,7 +51,7 @@
             <span
               class="slm-location__bar"
               role="img"
-              :aria-label="$t('devices.locations.count', {count: $n(area.devices), updates: $n(area.updates)})"
+              :aria-label="$t('devices.locations.count', {count: $n(area.devices), updates: $n(area.updates)}, area.devices)"
             >
               <i
                 class="bg-chart-1"
@@ -63,7 +63,7 @@
                 :style="{flex: area.updates}"
               />
             </span>
-            <small class="text-muted">{{ area.updates ? $t('devices.locations.updates', {count: $n(area.updates)}) : area.devices ? $t('devices.upToDate') : $t('devices.locations.noDevices') }}</small>
+            <small class="text-muted">{{ area.updates ? $t('devices.locations.updates', {count: $n(area.updates)}, area.updates) : area.devices ? $t('devices.upToDate') : $t('devices.locations.noDevices') }}</small>
           </router-link>
           <RowActionsMenu
             v-if="area.node && isAdmin"
@@ -79,7 +79,7 @@
       :to="{path: '/resources/instances', query: {condition: 'NO_LOCATION'}}"
     >
       <v-icon icon="mdi-map-marker-off-outline" />
-      <span><b>{{ $t('devices.locations.without', {count: $n(summary.withoutLocation)}) }}</b>
+      <span><b>{{ $t('devices.locations.without', {count: $n(summary.withoutLocation)}, summary.withoutLocation) }}</b>
         <small class="text-muted">{{ $t('devices.locations.assign') }}</small></span>
     </v-card>
 

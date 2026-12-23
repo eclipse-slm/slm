@@ -82,11 +82,11 @@ async function save() {
     // Devices that are open have to show the new location as well
     await Promise.all(props.resourceIds.filter(id => store.resourceById(id)).map(id => store.getResourceById(id)));
     store.revision++;
-    const text = t('devices.bulk.locationDone', {count: n(changed)});
+    const text = t('devices.bulk.locationDone', {count: n(changed)}, changed);
     // Devices that already had this location are skipped as well
     const missing = skipped.filter(({reason}) => reason === 'NOT_FOUND').length;
     if (missing > 0) {
-      $toast.warning(`${text} ${t('devices.bulk.locationSkipped', {count: n(missing)})}`);
+      $toast.warning(`${text} ${t('devices.bulk.locationSkipped', {count: n(missing)}, missing)}`);
     } else {
       $toast.success(text);
     }

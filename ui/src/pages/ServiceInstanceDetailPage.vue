@@ -1,6 +1,17 @@
 <template>
   <base-empty-state
-    v-if="missing"
+    v-if="failedToLoad"
+    icon="mdi-cloud-alert-outline"
+    :title="$t('services.openFailed')"
+    :text="$t('services.openFailedText')"
+  >
+    <v-btn @click="refresh(id)">
+      {{ $t('services.retry') }}
+    </v-btn>
+  </base-empty-state>
+
+  <base-empty-state
+    v-else-if="missing"
     icon="mdi-apps"
     :title="$t('services.notFound')"
     :text="$t('services.notFoundText')"
@@ -140,7 +151,9 @@ const row = computed(() => instance.value && toRow(instance.value));
 
 // The store may still hold the services of an earlier visit: only a fresh list tells that there is no such service
 const refreshed = ref(false);
+const refreshFailed = ref(false);
 const missing = computed(() => refreshed.value && !instance.value);
+const failedToLoad = computed(() => refreshFailed.value && !instance.value);
 
 const tab = computed(() => TABS.find(key => key === route.query.tab) ?? TABS[0]);
 const openTab = (key: string) => router.replace({query: key === TABS[0] ? {} : {tab: key}});
@@ -151,9 +164,11 @@ const failed = ref(false);
 
 async function refresh(id: string) {
   refreshed.value = false;
-  await instancesStore.updateStore();
+  refreshFailed.value = false;
+  const loaded = await instancesStore.updateStore();
   if (props.id === id) {
-    refreshed.value = true;
+    refreshed.value = loaded;
+    refreshFailed.value = !loaded;
   }
 }
 

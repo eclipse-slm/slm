@@ -1,7 +1,7 @@
 <template>
   <base-page-header
     :title="$t('devices.title')"
-    :text="page ? $t('devices.intro', {count: $n(page.total)}) : $t('devices.introEmpty')"
+    :text="page ? $t('devices.intro', {count: $n(page.total)}, page.total) : $t('devices.introEmpty')"
   >
     <v-btn-toggle
       :model-value="view"

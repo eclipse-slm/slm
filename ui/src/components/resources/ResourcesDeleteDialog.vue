@@ -101,9 +101,9 @@ async function remove() {
   if (failed.length > 0) {
     const notStarted = entries.value.filter(({state}) => state === 'not-started').length;
     $toast.error([
-      t('devices.deleteFailed', {count: n(failed.length)}),
+      t('devices.deleteFailed', {count: n(failed.length)}, failed.length),
       failed[0].message,
-      stoppedBy.value === 'failures' && notStarted > 0 ? t('devices.deleteStopped', {count: n(notStarted)}) : '',
+      stoppedBy.value === 'failures' && notStarted > 0 ? t('devices.deleteStopped', {count: n(notStarted)}, notStarted) : '',
     ].filter(Boolean).join(' '));
   }
   // Only now: the pages react to a removed device

@@ -5,6 +5,9 @@
   "empty": "Noch keine Services",
   "emptyText": "Wählen Sie einen Service aus dem Katalog und stellen Sie ihn auf einem Gerät bereit.",
   "loadFailed": "Die Services konnten nicht geladen werden",
+  "openFailed": "Der Service konnte nicht geladen werden",
+  "openFailedText": "SLM hat nicht wie erwartet geantwortet. Versuche es gleich noch einmal.",
+  "retry": "Erneut versuchen",
   "notFound": "Service nicht gefunden",
   "notFoundText": "Er wurde entfernt, oder der Zugriff fehlt.",
   "showAll": "Alle anzeigen",
@@ -105,7 +108,7 @@
     "ABORTED": "Abgebrochen"
   },
   "log": {
-    "count": "{n} Einträge",
+    "count": "{n} Eintrag | {n} Einträge",
     "verify": "Kette prüfen",
     "intact": "Kette intakt",
     "broken": "Kette unterbrochen",

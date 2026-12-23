@@ -28,6 +28,8 @@ export const DEVICE_VIEW_SUBMODEL_ID_SHORTS = ['Nameplate', 'DeviceInfo'];
 
 interface ResourceDevicesStoreState{
     apiState: number,
+    /** Devices whose last request failed for another reason than "not found" or "no access" */
+    failedDevices: Record<string, boolean>,
 
     /** Devices that were opened, by id. There is no list of all devices: use resourceQueryApi, deviceNamesStore or DeviceSelect. */
     devices: Record<string, ResourceDTO>,
@@ -51,6 +53,7 @@ const NO_FIRMWARE_JOBS = Object.freeze([]) as unknown as FirmwareUpdateJob[];
 export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
     state:():ResourceDevicesStoreState => ({
         apiState: ApiState.INIT,
+        failedDevices: {},
 
         devices: {},
         revision: 0,
@@ -97,8 +100,9 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
             this.revision++;
         },
 
-        /** Loads the device; undefined if it does not exist or is not accessible. */
+        /** Loads the device; undefined if it does not exist, is not accessible or could not be loaded. */
         async getResourceById (resourceId: string): Promise<ResourceDTO | undefined> {
+            delete this.failedDevices[resourceId];
             try {
                 const response = await ResourceManagementClient.resourcesApi.getResource(resourceId);
                 if (response.data) {
@@ -107,6 +111,10 @@ export const useResourceDevicesStore = defineStore('resourceDevicesStore', {
                 return response.data;
             } catch (e) {
                 logRequestError(e)
+                const status = (e as { response?: { status?: number } })?.response?.status;
+                if (status !== 403 && status !== 404) {
+                    this.failedDevices[resourceId] = true;
+                }
                 return undefined;
             }
         },
