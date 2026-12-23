@@ -54,6 +54,16 @@ public class CapabilityUtilTest {
     }
 
     @Test
+    public void testWithDefaultConfigParametersNeverAppliesSecretDefaults() {
+        // The test capability has a secret parameter "password" with the default "": whatever the default is, the
+        // result must contain no secret parameter the caller did not send, so no secret reaches the service meta
+        Map<String, String> result = CapabilityUtil.withDefaultConfigParameters(capability, Map.of());
+
+        assertThat(CapabilityUtil.getSecretConfigParameter(capability, result)).isEmpty();
+        assertThat(CapabilityUtil.getNonSecretConfigParameter(capability, result)).containsOnlyKeys("username");
+    }
+
+    @Test
     public void testWithDefaultConfigParametersKeepsGivenValues() {
         Map<String, String> result = CapabilityUtil.withDefaultConfigParameters(
                 capability, Map.of("username", "given", "other", "x"));
