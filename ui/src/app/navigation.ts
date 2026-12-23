@@ -17,6 +17,8 @@ export interface NavItem {
     text?: boolean;
     subGroup?: boolean;
     goToChildOnClick?: number;
+    /** Shown at the lower end of the menu. */
+    bottom?: boolean;
 }
 
 export type ResolvedNavItem = Omit<NavItem, 'visible' | 'titleKey' | 'children'> & {
@@ -174,10 +176,12 @@ export const defaultNavigation: NavItem[] = [
     {
         id: 'main-menu-divider-admin',
         divider: true,
+        bottom: true,
         visible: true,
     },
     {
         id: 'main-menu-button-admin',
+        bottom: true,
         icon: 'mdi-cog-outline',
         titleKey: 'drawer.section.admin.title',
         group: '/admin',
@@ -251,6 +255,7 @@ export const defaultNavigation: NavItem[] = [
     },
     {
         id: 'main-menu-button-about',
+        bottom: true,
         icon: 'mdi-information-outline',
         titleKey: 'drawer.section.about.title',
         to: '/about',

@@ -102,6 +102,12 @@ button:not([class*='v-']) {
 
 .v-dialog .v-card > .v-card-title { padding: 18px 24px 8px; }
 
+// The label of a filled field sits on its upper border: leave room for it where the content is clipped
+.v-dialog .v-card > .v-card-title + .v-card-text,
+.v-dialog .v-card > .v-card-item + .v-card-text { padding-top: 10px; }
+
+.v-window { padding-top: 8px; }
+
 .v-divider { border-color: c(line); opacity: 1; }
 
 .v-overlay > .v-overlay__scrim {
@@ -160,11 +166,19 @@ button:not([class*='v-']) {
   &.v-btn--disabled > .v-btn__overlay { opacity: 0; }
 }
 
+// One height for buttons, also next to compact fields, whether they are a button or a link
+.v-btn--size-default { font-size: 15px; }
+.v-btn--size-default:not(.v-btn--icon) { --v-btn-height: 40px; }
+
 .v-chip { font-weight: 500; }
 
 .v-field--variant-outlined { --v-field-border-opacity: 0.24; background: c(surface); }
 
 .v-label { color: c(muted); opacity: 1; }
+.v-label,
+.v-field,
+.v-list-item-title,
+.v-list-item-subtitle { letter-spacing: normal; }
 
 .v-messages { font-size: 13px; letter-spacing: normal; }
 .v-messages__message { line-height: 1.4; }

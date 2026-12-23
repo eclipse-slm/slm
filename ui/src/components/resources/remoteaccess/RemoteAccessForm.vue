@@ -105,7 +105,10 @@ function createFormData(isFormValid: boolean): RemoteAccessFormData {
 
 <template>
   <v-row>
-    <v-col cols="9">
+    <v-col
+      cols="12"
+      sm="7"
+    >
       <v-select
         id="resource-select-connection-type"
         v-model="connectionTypeField"
@@ -119,7 +122,10 @@ function createFormData(isFormValid: boolean): RemoteAccessFormData {
         :error-messages="connectionTypeError"
       />
     </v-col>
-    <v-col cols="3">
+    <v-col
+      cols="12"
+      sm="5"
+    >
       <v-text-field
         v-model="connectionPortField"
         type="number"

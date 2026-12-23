@@ -21,48 +21,56 @@
       >
     </router-link>
 
-    <nav :aria-label="$t('shell.menu')">
-      <template
-        v-for="(item, i) in items"
-        :key="item.id ?? i"
+    <nav
+      ref="menu"
+      :aria-label="$t('shell.menu')"
+    >
+      <div
+        v-for="(section, s) in sections"
+        :key="s"
       >
-        <template v-if="item.divider">
-          <h2
-            v-if="item.title && !rail"
-            class="slm-nav__group"
-          >
-            {{ item.title }}
-          </h2>
-          <v-divider
-            v-else-if="i > 0"
-            class="slm-nav__divider"
-          />
-        </template>
-
-        <template v-else>
-          <drawer-item
-            :id="item.id"
-            :icon="item.icon"
-            :title="item.title"
-            :to="navItemPath(item)"
-            :active="isNavItemActive(item, route.path)"
-            :rail="rail"
-          />
-          <div
-            v-if="item.children && !rail && isNavItemActive(item, route.path)"
-            class="slm-nav__children"
-          >
-            <drawer-item
-              v-for="child in item.children.filter(entry => entry.visible)"
-              :id="child.id"
-              :key="child.id"
-              :title="child.title"
-              :to="navChildPath(item, child)"
-              :active="isChildActive(item, child)"
+        <template
+          v-for="(item, i) in section"
+          :key="item.id ?? i"
+        >
+          <template v-if="item.divider">
+            <h2
+              v-if="item.title && !rail"
+              class="slm-nav__group"
+            >
+              {{ item.title }}
+            </h2>
+            <v-divider
+              v-else-if="i > 0 || s > 0"
+              class="slm-nav__divider"
             />
-          </div>
+          </template>
+
+          <template v-else>
+            <drawer-item
+              :id="item.id"
+              :icon="item.icon"
+              :title="item.title"
+              :to="navItemPath(item)"
+              :active="isNavItemActive(item, route.path)"
+              :rail="rail"
+            />
+            <div
+              v-if="item.children && !rail && isNavItemActive(item, route.path)"
+              class="slm-nav__children"
+            >
+              <drawer-item
+                v-for="child in item.children.filter(entry => entry.visible)"
+                :id="child.id"
+                :key="child.id"
+                :title="child.title"
+                :to="navChildPath(item, child)"
+                :active="isChildActive(item, child)"
+              />
+            </div>
+          </template>
         </template>
-      </template>
+      </div>
     </nav>
 
     <template
@@ -85,7 +93,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, watch} from 'vue';
+import {computed, nextTick, ref, watch} from 'vue';
 import {useRoute} from 'vue-router';
 import {useI18n} from 'vue-i18n';
 import {useStorage} from '@vueuse/core';
@@ -102,6 +110,7 @@ const {t} = useI18n();
 const store = useStore();
 const {items} = useNavigation();
 const {mobile, narrow} = useBreakpoints();
+const sections = computed(() => [items.value.filter(item => !item.bottom), items.value.filter(item => item.bottom)]);
 
 // Choice of the user; without one the menu is collapsed on narrow screens (tablets)
 const collapsed = useStorage<boolean | null>('slm-nav-collapsed', null, undefined, {
@@ -122,6 +131,14 @@ watch([() => route.path, mobile], () => {
   store.drawer = false;
 }, {immediate: true});
 
+// With an open group the menu can be longer than the window
+const menu = ref<HTMLElement>();
+watch(() => route.path, async () => {
+  await nextTick();
+  const active = menu.value?.querySelectorAll('[aria-current=page]');
+  active?.[active.length - 1]?.scrollIntoView({block: 'nearest'});
+}, {flush: 'post'});
+
 function isChildActive(parent: ResolvedNavItem, child: ResolvedNavItem) {
   const path = navChildPath(parent, child);
   return route.path === path || route.path.startsWith(`${path}/`);
@@ -137,7 +154,17 @@ function isChildActive(parent: ResolvedNavItem, child: ResolvedNavItem) {
 }
 
 .slm-nav {
-  nav { padding: 0 10px 16px; }
+  // The last entries stay at the lower end; the menu scrolls if the window is too low for all of them
+  .v-navigation-drawer__content { display: flex; flex-direction: column; }
+
+  nav {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    padding: 0 10px 4px;
+
+    > :last-child:not(:first-child) { margin-top: auto; }
+  }
 
   &__logo {
     display: block;

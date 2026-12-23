@@ -19,6 +19,7 @@
           v-if="versions.length > 1"
           v-model="versionId"
           class="slm-version-select"
+          density="compact"
           :items="versions"
           item-title="version"
           item-value="id"

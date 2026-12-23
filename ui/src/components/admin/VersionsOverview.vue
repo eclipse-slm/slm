@@ -75,7 +75,7 @@ const SERVICES = [
 ];
 
 const components = ref<ComponentVersion[]>([
-  {name: 'UI', version: envStore.appVersion, status: 'UP', loading: false},
+  {name: 'UI', version: envStore.appVersion, buildTime: import.meta.env.VITE_APP_BUILD_TIME, status: 'UP', loading: false},
   ...SERVICES.map(service => ({name: service.name, loading: true})),
   ...(product.components ?? []).map(component => ({name: component.name, loading: true})),
 ]);

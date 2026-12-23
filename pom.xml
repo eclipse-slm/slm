@@ -455,6 +455,8 @@
                                 <classifier>exec</classifier>
                                 <!-- Fat jar is only needed locally for Docker images, don't publish it !-->
                                 <attach>false</attach>
+                                <!-- The real time: newer Maven versions set a fixed one for reproducible builds !-->
+                                <time>${maven.build.timestamp}</time>
                             </configuration>
                         </execution>
                     </executions>

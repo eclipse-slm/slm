@@ -24,73 +24,48 @@
       clearable
       hide-details
     />
-    <div class="slm-filter-chips">
-      <button
-        v-for="chip in chips"
-        :key="chip.id ?? 'all'"
-        type="button"
-        :aria-pressed="chip.active"
-        @click="toggle(chip.id)"
-      >
-        {{ chip.name }}
-      </button>
-    </div>
+    <v-autocomplete
+      v-model="filter.categoryIds"
+      class="slm-catalog-search"
+      :items="categories"
+      :label="$t('catalog.categories')"
+      item-title="name"
+      item-value="id"
+      multiple
+      clearable
+      clear-on-select
+      hide-details
+    >
+      <template #selection="{item, index}">
+        <span
+          v-if="index === 0"
+          class="text-truncate"
+        >{{ item.title ?? item.name }}</span>
+        <span
+          v-else-if="index === 1"
+          class="text-muted ml-1"
+        >+{{ filter.categoryIds.length - 1 }}</span>
+      </template>
+    </v-autocomplete>
   </div>
 </template>
 
 <script setup lang="ts">
 /** Filter of the catalog: text, any number of categories and the vendor. */
 import {computed} from 'vue';
-import {useI18n} from 'vue-i18n';
 import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
 import type {OfferingFilter} from '@/components/service_offerings/offerings';
 
 const filter = defineModel<OfferingFilter>({required: true});
 const store = useServiceOfferingsStore();
-const {t} = useI18n();
 
-const chips = computed(() => [
-  {id: null, name: t('catalog.all'), active: filter.value.categoryIds.length === 0},
-  // Only categories with offerings: any other one would show an empty page
-  ...store.serviceOfferingCategories
-    .filter(category => store.serviceOfferings.some(offering => offering.serviceCategoryId === category.id))
-    .map(category => ({id: category.id as number, name: category.name, active: filter.value.categoryIds.includes(category.id as number)})),
-]);
-
-function toggle(id: number | null) {
-  const ids = filter.value.categoryIds;
-  filter.value = {
-    ...filter.value,
-    categoryIds: id === null ? [] : ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id],
-  };
-}
+// Only categories with offerings: any other one would show an empty page
+const categories = computed(() => store.serviceOfferingCategories
+  .filter(category => store.serviceOfferings.some(offering => offering.serviceCategoryId === category.id)));
 </script>
 
 <style lang="scss">
 .slm-catalog-search { flex: 1 1 220px; max-width: 340px; }
-
-.slm-filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-
-  button {
-    min-height: 38px;
-    padding: 0 14px;
-    border: 1px solid rgb(var(--v-theme-line));
-    border-radius: 20px;
-    background: rgb(var(--v-theme-surface));
-    font-weight: 500;
-
-    &:hover { border-color: rgb(var(--v-theme-accent)); }
-
-    &[aria-pressed='true'] {
-      border-color: rgb(var(--v-theme-secondary));
-      background: rgb(var(--v-theme-active));
-      color: rgb(var(--v-theme-secondary));
-    }
-  }
-}
 
 @media (max-width: 760px) {
   .slm-catalog-search { max-width: none; }
