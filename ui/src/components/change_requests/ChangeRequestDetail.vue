@@ -256,13 +256,13 @@
                   class="mono text-muted"
                   :data-label="t('changes.before')"
                 >
-                  {{ change.oldValue ?? '–' }}
+                  {{ names.changedValue(cr, change.oldValue) }}
                 </td>
                 <td
                   class="mono"
                   :data-label="t('changes.after')"
                 >
-                  <strong>{{ change.newValue ?? '–' }}</strong>
+                  <strong>{{ names.changedValue(cr, change.newValue) }}</strong>
                 </td>
               </tr>
             </tbody>
@@ -632,6 +632,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
 
 .cr-changes.v-table { margin-block: 0; }
 .cr-changes td { overflow-wrap: anywhere; }
+.cr-changes td:first-child { white-space: nowrap; }
 
 .cr-actions {
   display: flex;

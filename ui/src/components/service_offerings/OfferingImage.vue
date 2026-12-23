@@ -50,6 +50,9 @@ watch(() => props.offering.id, async id => {
   background: rgb(var(--v-theme-soft));
   color: rgb(var(--v-theme-secondary));
 
+  // Many logos are dark and meant for a light ground
+  .v-theme--dark &:has(img) { background: #f4f8fb; }
+
   img { width: 100%; height: 100%; object-fit: contain; padding: 14px; min-height: 0; }
 }
 </style>

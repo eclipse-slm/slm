@@ -142,7 +142,9 @@ public class ResourceSubmodelValues {
         }
         try {
             return submodelRegistryClient.findSubmodelDescriptor(submodelId)
-                    .map(descriptor -> descriptor.getIdShort() != null && !idShorts.contains(descriptor.getIdShort()))
+                    .map(descriptor -> descriptor.getIdShort() != null
+                            // Some submodels were registered with their id instead of their idShort
+                            && !descriptor.getIdShort().equals(submodelId) && !idShorts.contains(descriptor.getIdShort()))
                     .orElse(false);
         } catch (RuntimeException e) {
             LOG.debug("Descriptor of submodel '{}' not readable, filtering by its metadata: {}", submodelId,

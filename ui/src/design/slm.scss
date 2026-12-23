@@ -262,7 +262,7 @@ button:not([class*='v-']) {
     > .v-table__wrapper > table > tbody > tr > td,
     tbody > tr > td { height: auto !important; border: 0 !important; padding: 2px 0 !important; }
     > .v-table__wrapper > table > tbody > tr > td[data-label],
-    tbody > tr > td[data-label] { position: relative; min-height: 24px; padding-left: 116px !important; overflow-wrap: anywhere; }
+    tbody > tr > td[data-label] { position: relative; min-height: 24px; padding-left: 116px !important; overflow-wrap: anywhere; text-align: start !important; justify-content: flex-start; }
     tbody > tr > td[data-label]::before { content: attr(data-label); position: absolute; left: 0; width: 110px; color: c(muted); font-size: 13px; }
   }
 }

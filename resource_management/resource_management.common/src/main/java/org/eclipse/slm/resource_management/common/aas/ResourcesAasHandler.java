@@ -201,7 +201,7 @@ public class ResourcesAasHandler implements ApplicationListener<ResourceEvent> {
             AasClientSupport.registerSubmodel(this.submodelRegistryClient,
                     deviceInfoSubmodelUrl,
                     deviceInfoSubmodelId,
-                    deviceInfoSubmodelId,
+                    DeviceInfoSubmodel.SUBMODEL_ID_SHORT,
                     DeviceInfoSubmodel.SEMANTIC_ID_VALUE);
             return resourceAASOptional.isEmpty();
         }

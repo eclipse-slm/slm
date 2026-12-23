@@ -37,5 +37,9 @@ export function useChangeRequestNames() {
     to: versionName(cr, cr.toVersionId),
   });
 
-  return {load, offering, targetId, targetName, summary};
+  /** Versions are changed by id; people know them by their number. */
+  const changedValue = (cr: ChangeRequest, value?: string) =>
+    (value && offeringVersion(offering(cr), value)?.version) || value || '–';
+
+  return {changedValue, load, offering, targetId, targetName, summary};
 }

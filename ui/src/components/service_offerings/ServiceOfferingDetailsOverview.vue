@@ -27,6 +27,7 @@ import {useI18n} from 'vue-i18n';
 import type {ServiceOfferingDTOApi} from '@/api/service-management/client';
 import OfferingImage from '@/components/service_offerings/OfferingImage.vue';
 import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
+import {formatJobDate} from '@/utils/jobStatus';
 
 const props = defineProps<{
   serviceOffering: ServiceOfferingDTOApi;
@@ -34,11 +35,11 @@ const props = defineProps<{
 }>();
 
 const store = useServiceOfferingsStore();
-const {t, locale} = useI18n();
+const {t} = useI18n();
 
 const facts = computed(() => ([
   ['version', props.version?.version ?? t('catalog.noVersion'), true],
-  ['created', props.version?.created && new Date(props.version.created).toLocaleDateString(locale.value)],
+  ['created', props.version?.created && formatJobDate(props.version.created, false)],
   ['category', store.serviceOfferingCategoryNameById(props.serviceOffering.serviceCategoryId)],
   ['vendor', store.serviceVendorById(props.serviceOffering.serviceVendorId)?.name],
   ['source', t(props.serviceOffering.scmBased ? 'catalog.sourceGit' : 'catalog.sourceManual')],

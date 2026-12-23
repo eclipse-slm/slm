@@ -88,7 +88,7 @@
                   {{ version.version }}
                 </td>
                 <td class="text-muted">
-                  {{ version.created && new Date(version.created).toLocaleDateString(locale) }}
+                  {{ formatJobDate(version.created, false) }}
                 </td>
                 <td class="text-right">
                   <v-btn
@@ -145,6 +145,7 @@ import type {ServiceOfferingDTOApi} from '@/api/service-management/client';
 import ServiceManagementClient from '@/api/service-management/service-management-client';
 import {versionsByDate} from '@/components/service_offerings/offerings';
 import {useServiceOfferingsStore} from '@/stores/serviceOfferingsStore';
+import {formatJobDate} from '@/utils/jobStatus';
 
 interface Version { id: string, version: string, created?: string }
 
@@ -154,7 +155,7 @@ defineEmits<{
   'service-offering-version-delete': [version: Version & {serviceOfferingId: string}],
 }>();
 
-const {t, locale} = useI18n();
+const {t} = useI18n();
 const router = useRouter();
 const store = useServiceOfferingsStore();
 const expanded = ref<string[]>([]);
