@@ -37,27 +37,25 @@
       </div>
     </div>
 
-    <v-row class="align-center">
-      <v-col>
-        <v-file-input
-          v-model="file"
-          accept=".aasx"
-          :placeholder="$t('devices.submodels.selectFile')"
-          variant="underlined"
-        />
-      </v-col>
-      <v-col>
-        <v-btn
-          color="info"
-          :disabled="!file"
-          @click="addSubmodels"
-        >
-          <v-icon
-            icon="mdi-upload"
-          />
-        </v-btn>
-      </v-col>
-    </v-row>
+    <div class="d-flex flex-wrap align-center ga-3 mt-4">
+      <v-file-input
+        v-model="file"
+        class="slm-aasx-file"
+        accept=".aasx"
+        :label="$t('devices.submodels.selectFile')"
+        prepend-icon=""
+        prepend-inner-icon="mdi-paperclip"
+        hide-details
+      />
+      <v-btn
+        prepend-icon="mdi-upload"
+        :disabled="!file"
+        :loading="uploading"
+        @click="addSubmodels"
+      >
+        {{ $t('devices.submodels.upload') }}
+      </v-btn>
+    </div>
     <confirm-dialog
       :show="submodelToDelete !== undefined"
       :title="$t('devices.submodels.deleteTitle', {name: submodelToDelete?.idShort ?? ''})"
@@ -79,6 +77,8 @@ import ResourceManagementClient from "@/api/resource-management/resource-managem
 import {AssetAdministrationShellDescriptor, SubmodelDescriptor} from "@/api/resource-management/client";
 import ProgressCircular from "@/components/base/ProgressCircular.vue";
 import {useEnvStore} from "@/stores/environmentStore";
+import {apiErrorMessage} from "@/utils/apiError";
+import {useToast} from "@/utils/toast";
 
 const props = defineProps({
   resourceId: {
@@ -89,11 +89,13 @@ const props = defineProps({
 
 const envStore = useEnvStore();
 const {t} = useI18n();
+const $toast = useToast();
 
 const aasDescriptor = ref<AssetAdministrationShellDescriptor>({})
 const submodels = ref<SubmodelDescriptor[]>([]);
 const submodelToDelete = ref<string|undefined>(undefined)
 const file = ref<File|undefined>(undefined)
+const uploading = ref(false)
 const aasGuiUrl = envStore.basyxAasGuiUrl;
 const headers = computed(() => [
   { title: t('devices.submodels.idShort'), value: 'idShort', sortable: true, width: '25%' },
@@ -153,19 +155,27 @@ const deleteSubmodel = (submodel) => {
   })
 }
 
-const addSubmodels = () => {
-  if (file.value == undefined) {
+const addSubmodels = async () => {
+  if (!file.value) {
     return
   }
-  ResourceManagementClient.submodelsApi.addSubmodels(props.resourceId, file.value).then(() => {
+  uploading.value = true
+  try {
+    await ResourceManagementClient.submodelsApi.addSubmodels(props.resourceId, file.value)
     file.value = undefined
     loadData()
-  }).catch((e) => {
-    console.log(e)
-  })
+  } catch (e) {
+    $toast.error(apiErrorMessage(e, t('devices.submodels.uploadFailed')))
+  } finally {
+    uploading.value = false
+  }
 }
 
 onMounted(() => {
   loadData()
 })
 </script>
+
+<style scoped>
+.slm-aasx-file { flex: 0 1 420px; min-width: 220px; }
+</style>

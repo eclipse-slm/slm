@@ -312,6 +312,8 @@
     "open": "In der AAS GUI öffnen",
     "none": "Keine Teilmodelle gefunden.",
     "selectFile": ".aasx-Datei auswählen",
+    "upload": "Hochladen",
+    "uploadFailed": "Die Datei konnte nicht hochgeladen werden",
     "deleteTitle": "Teilmodell {name} löschen",
     "deleteText": "Dieses Teilmodell löschen?"
   },
