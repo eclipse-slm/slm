@@ -154,7 +154,8 @@ function isChildActive(parent: ResolvedNavItem, child: ResolvedNavItem) {
 }
 
 .slm-nav {
-  // The last entries stay at the lower end; the menu scrolls if the window is too low for all of them
+  // The last entries stay at the lower end; the entries above scroll behind them if the window is too low for all.
+  // With the group of an administrator open they are too high for that and scroll with the others.
   .v-navigation-drawer__content { display: flex; flex-direction: column; }
 
   nav {
@@ -163,7 +164,18 @@ function isChildActive(parent: ResolvedNavItem, child: ResolvedNavItem) {
     flex-direction: column;
     padding: 0 10px 4px;
 
-    > :last-child:not(:first-child) { margin-top: auto; }
+    > :last-child:not(:first-child) {
+      margin-top: auto;
+
+      &:not(:has(.slm-nav__children)) {
+        position: sticky;
+        bottom: 0;
+        background: var(--slm-navigation);
+      }
+    }
+
+    // An entry that is scrolled into view does not end up behind the last ones
+    > :first-child .slm-nav__item { scroll-margin-bottom: 100px; }
   }
 
   &__logo {

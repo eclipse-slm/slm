@@ -7,7 +7,10 @@
       v-if="loading"
       indeterminate
     />
-    <v-table v-else>
+    <v-table
+      v-else
+      class="slm-stack"
+    >
       <thead>
         <tr>
           <th>{{ t('services.access.subject') }}</th>
@@ -24,8 +27,13 @@
           <td :title="grant.subject">
             {{ grant.displayName ?? grant.subject }}
           </td>
-          <td>{{ grant.subjectType ? t(`services.access.types.${grant.subjectType}`) : '' }}</td>
-          <td class="access-level">
+          <td :data-label="t('services.access.type')">
+            {{ grant.subjectType ? t(`services.access.types.${grant.subjectType}`) : '' }}
+          </td>
+          <td
+            class="access-level"
+            :data-label="t('services.access.level')"
+          >
             <v-select
               :model-value="grant.accessLevel"
               :items="levels"
