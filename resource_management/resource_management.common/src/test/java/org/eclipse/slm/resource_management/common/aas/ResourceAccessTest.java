@@ -5,8 +5,8 @@ import org.eclipse.slm.common.access.AccessMode;
 import org.eclipse.slm.common.access.UserContext;
 import org.eclipse.slm.resource_management.common.access.AccessControlObjectType;
 import org.eclipse.slm.resource_management.common.resources.BasicResource;
-import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.eclipse.slm.resource_management.common.resources.ResourceAccessDetails;
+import org.eclipse.slm.resource_management.common.resources.ResourceJpaRepository;
 import org.eclipse.slm.resource_management.common.resources.ResourcesManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -63,14 +63,14 @@ class ResourceAccessTest {
         var foreign = UUID.randomUUID();
         var unknown = UUID.randomUUID();
         when(resourceJpaRepository.findExistingIds(Set.of(mine, foreign, unknown))).thenReturn(Set.of(mine, foreign));
-        when(accessControlService.getAccessibleObjectIds(any(), eq(AccessControlObjectType.RESOURCE), eq(AccessMode.READ)))
+        when(accessControlService.getAccessibleObjectIds(any(), eq(AccessControlObjectType.RESOURCE)))
                 .thenReturn(Optional.of(Set.of(mine, unknown)));
         authenticate();
 
         assertThat(resourceAccess.readableForAas(List.of(mine, foreign, unknown))).containsExactly(mine);
 
         var userContext = ArgumentCaptor.forClass(UserContext.class);
-        verify(accessControlService).getAccessibleObjectIds(userContext.capture(), eq(AccessControlObjectType.RESOURCE), eq(AccessMode.READ));
+        verify(accessControlService).getAccessibleObjectIds(userContext.capture(), eq(AccessControlObjectType.RESOURCE));
         assertThat(userContext.getValue().getGroups()).contains(OWNER_GROUP);
     }
 
@@ -79,13 +79,13 @@ class ResourceAccessTest {
         var existing = UUID.randomUUID();
         var unknown = UUID.randomUUID();
         when(resourceJpaRepository.findExistingIds(Set.of(existing, unknown))).thenReturn(Set.of(existing));
-        when(accessControlService.getAccessibleObjectIds(any(), any(), any())).thenReturn(Optional.empty());
+        when(accessControlService.getAccessibleObjectIds(any(), any())).thenReturn(Optional.empty());
         authenticate();
         assertThat(resourceAccess.readableForAas(List.of(existing, unknown))).containsExactly(existing);
 
         authenticate(ResourceAccess.ROLE_RESOURCE_READER);
         assertThat(resourceAccess.readableForAas(List.of(existing, unknown))).containsExactly(existing);
-        verify(accessControlService, org.mockito.Mockito.times(1)).getAccessibleObjectIds(any(), any(), any());
+        verify(accessControlService, org.mockito.Mockito.times(1)).getAccessibleObjectIds(any(), any());
     }
 
     private static BasicResource resource(UUID id, String ip) {
@@ -102,7 +102,6 @@ class ResourceAccessTest {
         var shared = UUID.randomUUID();
         var foreign = UUID.randomUUID();
         var resources = List.of(resource(mine, "192.0.2.1"), resource(shared, "192.0.2.2"));
-        when(resourceJpaRepository.findExistingIds(Set.of(mine, shared, foreign))).thenReturn(Set.of(mine, shared, foreign));
         when(resourceJpaRepository.findByIdIn(Set.of(mine, shared))).thenReturn(resources);
         when(accessControlService.getAccessibleObjectIds(any(), eq(AccessControlObjectType.RESOURCE), eq(AccessMode.READ)))
                 .thenReturn(Optional.of(Set.of(mine, shared)));
@@ -116,16 +115,22 @@ class ResourceAccessTest {
     }
 
     @Test
-    void theReaderRoleGetsTheAddressesOfAllResourcesButMayChangeNone() {
+    void whoMayReadAllResourcesMayNotChangeThem() {
         var existing = UUID.randomUUID();
         var resources = List.of(resource(existing, "192.0.2.1"));
-        when(resourceJpaRepository.findExistingIds(Set.of(existing))).thenReturn(Set.of(existing));
         when(resourceJpaRepository.findByIdIn(Set.of(existing))).thenReturn(resources);
-        when(accessControlService.getAccessibleObjectIds(any(), any(), eq(AccessMode.WRITE))).thenReturn(Optional.of(Set.of()));
-        authenticate(ResourceAccess.ROLE_RESOURCE_READER);
-
-        assertThat(resourceAccess.accessDetails(List.of(existing)))
-                .containsExactly(new ResourceAccessDetails(existing, false, "192.0.2.1", "host-192.0.2.1"));
+        // the real rules: the system role bypasses the policies for reading, not for changing
+        var policies = mock(org.eclipse.slm.common.access.AccessControlPolicyRepository.class);
+        var access = new ResourceAccess(resourcesManager, resourceJpaRepository, new AccessControlService(policies));
+        for (var role : List.of("slm-system", ResourceAccess.ROLE_RESOURCE_READER)) {
+            authenticate(role);
+            assertThat(access.accessDetails(List.of(existing))).as(role)
+                    .containsExactly(new ResourceAccessDetails(existing, false, "192.0.2.1", "host-192.0.2.1"));
+        }
+        authenticate("slm-admin");
+        assertThat(access.accessDetails(List.of(existing))).extracting(ResourceAccessDetails::changeable).containsExactly(true);
+        authenticate();
+        assertThat(access.accessDetails(List.of(existing))).isEmpty();
     }
 
     @Test
@@ -146,7 +151,7 @@ class ResourceAccessTest {
     void looksUpTheResourceWithTheGroupsOfTheCaller() throws Exception {
         var resourceId = UUID.randomUUID();
         var resource = mock(BasicResource.class);
-        when(resourcesManager.getResourceById(eq(resourceId), any(), eq(AccessMode.READ))).thenReturn(Optional.of(resource));
+        when(resourcesManager.getResourceById(eq(resourceId), any())).thenReturn(Optional.of(resource));
         var jwt = Jwt.withTokenValue("caller-token")
                 .header("alg", "none")
                 .claim("groups", List.of(OWNER_GROUP))
@@ -156,7 +161,7 @@ class ResourceAccessTest {
         assertThat(resourceAccess.find(resourceId)).contains(resource);
 
         var userContext = ArgumentCaptor.forClass(UserContext.class);
-        verify(resourcesManager).getResourceById(eq(resourceId), userContext.capture(), eq(AccessMode.READ));
+        verify(resourcesManager).getResourceById(eq(resourceId), userContext.capture());
         assertThat(userContext.getValue().getGroups()).contains(OWNER_GROUP);
     }
 
@@ -181,7 +186,7 @@ class ResourceAccessTest {
         when(resourceJpaRepository.existsById(resourceId)).thenReturn(true);
         var jwt = Jwt.withTokenValue("user-token").header("alg", "none").claim("groups", List.of(OWNER_GROUP)).build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
-        when(resourcesManager.getResourceById(eq(resourceId), any(), eq(AccessMode.READ))).thenReturn(Optional.empty());
+        when(resourcesManager.getResourceById(eq(resourceId), any())).thenReturn(Optional.empty());
 
         assertThat(resourceAccess.mayReadAas(resourceId)).isFalse();
     }
