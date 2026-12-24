@@ -9,6 +9,7 @@ import org.springframework.util.unit.DataSize;
 /**
  * Lets the servlet container accept files of service offering versions up to the documented limit. Without it the
  * default of Spring Boot applies (1 MB per file) and larger archives are answered with HTTP 413.
+ * The bean replaces the one of Spring Boot, so {@code spring.servlet.multipart.*} has no effect in this service.
  */
 @Configuration
 public class ServiceOfferingFileUploadConfig {
