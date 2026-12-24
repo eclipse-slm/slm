@@ -9,7 +9,11 @@ ENV CONSUL_SCHEME="http" \
     CONSUL_ACLTOKEN="password" \
     AAS_BROKER="aas-broker"
 
-# curl is part of the base image; jq is copied from its official static image so that no apt mirror is needed
+# The Java 25 base image has no curl any more (startup scripts and health checks need it)
+RUN apt-get -o Acquire::Retries=5 update && \
+    apt-get -o Acquire::Retries=5 install -y --no-install-recommends curl && \
+    rm -rf /var/lib/apt/lists/*
+# jq is copied from its official static image
 COPY --from=ghcr.io/jqlang/jq:1.7.1 /jq /usr/local/bin/jq
 
 COPY target/*-exec.jar /app/app.jar
