@@ -153,7 +153,7 @@
         <apache.httpcomponents.version>4.5.14</apache.httpcomponents.version>
         <apache.httpcomponents-client5.version>5.7</apache.httpcomponents-client5.version>
         <apache.httpcomponents-client5.core.version>5.5.1</apache.httpcomponents-client5.core.version>
-        <jgit.version>7.8.1.202611041320-r</jgit.version>
+        <jgit.version>8.0.0.202612020050-r</jgit.version>
         <aas.sdk.version>2.2.0-SNAPSHOT</aas.sdk.version>
         <!-- iCalendar (RFC 5545) of the IDTA 02067 production calendars, see the production windows of resource_management;
              4.1.1: the newest version with a license in ClearlyDefined (BSD-3-Clause) -->
