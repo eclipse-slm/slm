@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.service.app;
 
+import jakarta.servlet.MultipartConfigElement;
 import org.eclipse.slm.common.startup.test.StartupTest;
 import org.eclipse.slm.common.startup.test.StartupTestSupport;
 import org.eclipse.slm.common.startup.test.StartupTestSupport.Component;
@@ -8,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.util.unit.DataSize;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,5 +34,13 @@ class ApplicationStartupIT {
     @Test
     void applicationStarts() {
         assertThat(context.getBeanDefinitionCount()).isGreaterThan(50);
+    }
+
+    /** The servlet container must accept files up to the documented limit, the default of Spring Boot is 1 MB. */
+    @Test
+    void filesOfServiceOfferingVersionsAreAcceptedUpToTheDocumentedLimit() {
+        var limits = context.getBean(MultipartConfigElement.class);
+        assertThat(limits.getMaxFileSize()).isEqualTo(DataSize.ofMegabytes(200).toBytes());
+        assertThat(limits.getMaxRequestSize()).isGreaterThan(limits.getMaxFileSize());
     }
 }
