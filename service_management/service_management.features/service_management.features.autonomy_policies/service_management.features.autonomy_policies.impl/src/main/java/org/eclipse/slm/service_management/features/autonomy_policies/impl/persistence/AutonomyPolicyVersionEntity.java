@@ -46,6 +46,13 @@ public class AutonomyPolicyVersionEntity {
     @Column(name = "content_hash", length = 64, nullable = false)
     private String contentHash;
 
+    /**
+     * Content hashes of the service offering versions the spec allows by id, as JSON object (version id to hash), taken
+     * when the draft was saved. Not part of the spec and its hash. Null for versions saved before this was recorded.
+     */
+    @Column(name = "version_content_hashes", columnDefinition = "LONGTEXT")
+    private String versionContentHashesJson;
+
     @Column(name = "created_by")
     private String createdBy;
 
@@ -81,6 +88,8 @@ public class AutonomyPolicyVersionEntity {
     public void setStatus(AutonomyPolicyStatus status) { this.status = status; }
     public String getSpecJson() { return specJson; }
     public String getContentHash() { return contentHash; }
+    public String getVersionContentHashesJson() { return versionContentHashesJson; }
+    public void setVersionContentHashesJson(String json) { this.versionContentHashesJson = json; }
     public String getCreatedBy() { return createdBy; }
 
     public java.util.Set<String> getEditors() {

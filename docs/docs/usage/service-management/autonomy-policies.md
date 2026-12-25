@@ -112,10 +112,27 @@ for the rate limit, and with no stacking the second one waits for a person until
 If a policy lists only some of the devices, or several policies list them, people decide on the whole change request.
 If no policy lists any of them, the risk class decides as without policies.
 
+**Versions.** The key `version` needs `allowedValues` with the ids of the allowed versions; a policy without them is
+refused. An older version can be listed too: going back to it by an `UPDATE` is not a rollback for the policy.
+
+The policy allows a listed version only with the content it had when the draft was saved. As long as a version is not in
+use, the developers of its vendor (persons or agents), the API key or a Git repository can still change it. So the SLM
+records the content hash of every listed version when a draft is saved, and compares it:
+
+- on approval of the policy: if the content of a listed version has changed since the draft was saved, or the version was
+  created or deleted in between, the approval is refused (409). Check the versions and save the draft again;
+- on every change request (update, deployment and every target of a rollout) and in the dry run: if the content has
+  changed since, the policy does not approve the change, whoever changed the version. The change request of an agent or
+  service account goes to people, with the reason; the one of a person takes the normal way of its risk class.
+
+To allow the changed content, or a version that did not exist yet when the policy was approved, save and approve a new
+policy version. The same applies to policies with `version` that were approved before the SLM recorded the content.
+Create a version completely, including its uploaded file, before you list it in a policy.
+
 :::caution
-`version` in `allowedChanges` without `allowedValues` allows **every** version of the offering, also an older one: going
-back by an `UPDATE` is not a rollback for the policy. With rollouts this applies to up to `maxTargets` instances at
-once. List the allowed version ids in `allowedValues`.
+Whoever approves a policy approves the content of the versions it lists. The SLM makes sure that this content runs, but
+the policy shows only the version ids: look at the versions before you approve, in particular at versions created by an
+agent.
 :::
 
 `serviceOfferingIds` is optional. An empty list is left out of the canonical JSON, so policies without it keep their
