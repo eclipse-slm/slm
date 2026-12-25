@@ -79,6 +79,11 @@ class AutonomyPolicyServiceIT {
         }
 
         @Bean
+        FakeVersionContentHash versionContentHash() {
+            return new FakeVersionContentHash();
+        }
+
+        @Bean
         FakeRolloutActionHandler rolloutActionHandler() {
             return new FakeRolloutActionHandler();
         }
@@ -86,6 +91,9 @@ class AutonomyPolicyServiceIT {
 
     @Autowired
     private FakeRolloutActionHandler rolloutHandler;
+
+    @Autowired
+    private FakeVersionContentHash versionHashes;
 
     @Autowired
     private AutonomyPolicyService service;
@@ -105,6 +113,10 @@ class AutonomyPolicyServiceIT {
     @Autowired
     private org.eclipse.slm.service_management.features.autonomy_policies.impl.changerequests.AutonomyApprovalPolicyEvaluator
             approvalEvaluator;
+
+    @Autowired
+    private org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence.AutonomyPolicyVersionJpaRepository
+            policyVersions;
 
     @MockitoBean
     private CurrentActor actor;
@@ -130,6 +142,8 @@ class AutonomyPolicyServiceIT {
         history.askedTargetIds.clear();
         instanceTargets.instances.clear();
         rolloutHandler.perTargetChanges = null;
+        versionHashes.hashes.clear();
+        versionHashes.hashes.put(V2, "content-2");
         clock.offset = java.time.Duration.ZERO;
         levels.deleteById(AutonomyPolicyService.GLOBAL_LEVEL_ID);
         service.ensureGlobalLevel();
@@ -950,6 +964,101 @@ class AutonomyPolicyServiceIT {
 
         assertThat(reasons(evaluateRollout(i1, i2))).singleElement().asString()
                 .contains("not covered by the policy alone").contains(OTHER_RESOURCE.toString()).contains(i2.toString());
+    }
+
+    // ---------------------------------------------------------------- content of the listed versions
+
+    private static AutonomyPolicySpec versionPolicy(UUID... versions) {
+        return new AutonomyPolicySpec("Updates", null, new AutonomyPolicySpec.Scope(List.of(RESOURCE), List.of()),
+                new AutonomyPolicySpec.Envelope(1, List.of("UPDATE", "DEPLOY"), List.of(
+                        new AutonomyPolicySpec.AllowedChange("version", null, null, null,
+                                java.util.Arrays.stream(versions).map(UUID::toString).toList())),
+                        null, List.of(), null), null);
+    }
+
+    private static org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal versionChange(
+            String action, UUID from, UUID to) {
+        return new org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal(UUID.randomUUID(),
+                action, RESOURCE, null, 1, List.of(
+                new org.eclipse.slm.service_management.features.autonomy_policies.api.ChangeProposal.Change("version",
+                        from == null ? null : from.toString(), to.toString(), "SLM")), List.of());
+    }
+
+    @Test
+    void listedVersionIsApprovedOnlyWithTheContentThePolicyWasApprovedWith() {
+        approve(versionPolicy(V2), true);
+        for (var change : List.of(versionChange("UPDATE", V1, V2), versionChange("DEPLOY", null, V2))) {
+            versionHashes.hashes.put(V2, "content-2");
+            assertThat(service.evaluate(change, true).decision()).isEqualTo(AutonomyDecision.AUTO_APPROVE);
+
+            versionHashes.hashes.put(V2, "changed by an agent");
+            var changed = service.evaluate(change, true);
+            assertThat(changed.decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
+            assertThat(changed.approverRef()).isNull();
+            assertThat(changed.reasons()).singleElement().asString()
+                    .contains(V2.toString()).contains("has changed since the policy was approved");
+
+            versionHashes.hashes.remove(V2);
+            assertThat(service.evaluate(change, true).decision()).isEqualTo(AutonomyDecision.REQUIRE_HUMAN);
+        }
+    }
+
+    @Test
+    void versionCreatedAfterThePolicyNeedsANewPolicyVersion() {
+        var policy = approve(versionPolicy(V2, V3), true);
+        versionHashes.hashes.put(V3, "created later");
+        assertThat(service.evaluate(versionChange("UPDATE", V1, V3), true).reasons()).singleElement().asString()
+                .contains("without the content of version " + V3);
+        assertThat(service.evaluate(versionChange("UPDATE", V1, V2), true).decision())
+                .isEqualTo(AutonomyDecision.AUTO_APPROVE);
+
+        actAs("author", false);
+        var draft = service.updateDraft(policy.policyId(), versionPolicy(V2, V3));
+        actAs("approver", true);
+        service.approve(draft.policyId(), draft.version(), draft.contentHash());
+        assertThat(service.evaluate(versionChange("UPDATE", V1, V3), true).decision())
+                .isEqualTo(AutonomyDecision.AUTO_APPROVE);
+    }
+
+    @Test
+    void policyIsNotApprovedIfAListedVersionChangedSinceTheDraft() {
+        actAs("author", false);
+        var draft = service.create(versionPolicy(V2));
+        versionHashes.hashes.put(V2, "changed");
+        actAs("approver", true);
+        assertThatThrownBy(() -> service.approve(draft.policyId(), 1, draft.contentHash()))
+                .isInstanceOf(AutonomyPolicyConflictException.class).hasMessageContaining(V2.toString());
+
+        actAs("author", false);
+        service.updateDraft(draft.policyId(), versionPolicy(V2));
+        actAs("approver", true);
+        assertThat(service.approve(draft.policyId(), 1, draft.contentHash()).status())
+                .isEqualTo(AutonomyPolicyStatus.APPROVED);
+    }
+
+    /** Policies approved before the content was recorded. */
+    @Test
+    void policyWithoutRecordedContentNeedsAHuman() {
+        var policy = approve(versionPolicy(V2), true);
+        var stored = policyVersions.findByPolicyIdAndVersion(policy.policyId(), policy.version()).orElseThrow();
+        stored.setVersionContentHashesJson(null);
+        policyVersions.save(stored);
+        assertThat(service.evaluate(versionChange("UPDATE", V1, V2), true).reasons()).singleElement().asString()
+                .contains("without the content of version");
+    }
+
+    @Test
+    void rolloutToAChangedVersionNeedsAHuman() {
+        var i1 = UUID.randomUUID();
+        var i2 = UUID.randomUUID();
+        instanceTargets.add(i1, RESOURCE, OFFERING);
+        instanceTargets.add(i2, OTHER_RESOURCE, OFFERING);
+        approve(rolloutPolicy(2), true);
+        rolloutDoes(ChangeRequestAction.UPDATE, V2, new UUID[]{i1, RESOURCE}, new UUID[]{i2, OTHER_RESOURCE});
+        versionHashes.hashes.put(V2, "changed");
+
+        assertThat(reasons(evaluateRollout(i1, i2))).singleElement().asString()
+                .contains("has changed since the policy was approved");
     }
 
     // ---------------------------------------------------------------- firmware

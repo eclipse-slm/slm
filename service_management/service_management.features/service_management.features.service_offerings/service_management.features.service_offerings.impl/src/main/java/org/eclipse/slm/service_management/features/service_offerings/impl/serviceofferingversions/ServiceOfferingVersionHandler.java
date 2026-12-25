@@ -163,6 +163,12 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         }
     }
 
+    /** Content hash of the version with this id, whatever offering it belongs to; empty if it does not exist. */
+    public java.util.Optional<String> getContentHashOfVersion(UUID serviceOfferingVersionId) {
+        return this.serviceOfferingVersionJpaRepository.findById(serviceOfferingVersionId)
+                .map(ServiceOfferingVersion::getContentHash);
+    }
+
     private boolean isInUse(UUID serviceOfferingVersionId) {
         return this.versionUsages.stream().anyMatch(usage -> usage.isInUse(serviceOfferingVersionId));
     }

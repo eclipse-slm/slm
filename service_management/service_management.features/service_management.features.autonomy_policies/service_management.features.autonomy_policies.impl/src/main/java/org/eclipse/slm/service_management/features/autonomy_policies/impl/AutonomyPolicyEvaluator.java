@@ -225,6 +225,10 @@ public final class AutonomyPolicyEvaluator {
             return;
         }
         if (rule.min() == null && rule.max() == null && rule.maxStep() == null) {
+            if (rule.allowedValues() == null || rule.allowedValues().isEmpty()) {
+                // refused when a policy is saved; never means "any value"
+                reasons.add("The envelope sets no limit for '" + change.key() + "'");
+            }
             return;
         }
         var newValue = parseNumber(change.newValue());

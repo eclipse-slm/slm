@@ -33,6 +33,12 @@ class ServiceOfferingVersionContentHash implements VersionContentHash {
     }
 
     @Override
+    public Optional<String> hashOf(UUID serviceOfferingVersionId) {
+        return serviceOfferingVersionId == null ? Optional.empty()
+                : this.serviceOfferingVersionHandler.getContentHashOfVersion(serviceOfferingVersionId);
+    }
+
+    @Override
     public Optional<String> contentOf(UUID serviceOfferingId, UUID serviceOfferingVersionId) {
         if (serviceOfferingId == null || serviceOfferingVersionId == null) {
             return Optional.empty();

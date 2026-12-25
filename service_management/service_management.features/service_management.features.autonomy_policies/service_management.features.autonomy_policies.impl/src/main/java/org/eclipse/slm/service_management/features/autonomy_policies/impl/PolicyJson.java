@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.autonomy_policies.impl;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.AutonomyPolicySpec;
 import org.eclipse.slm.service_management.features.autonomy_policies.api.exceptions.AutonomyPolicyInvalidException;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -13,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.TreeSet;
 
 /**
@@ -56,6 +58,14 @@ public final class PolicyJson {
 
     public static AutonomyPolicySpec fromJson(String json) {
         return MAPPER.readValue(json, AutonomyPolicySpec.class);
+    }
+
+    static String toJson(Map<String, String> values) {
+        return MAPPER.writeValueAsString(values);
+    }
+
+    static Map<String, String> mapFromJson(String json) {
+        return MAPPER.readValue(json, new TypeReference<Map<String, String>>() { });
     }
 
     public static String sha256(String canonicalJson) {

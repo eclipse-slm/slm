@@ -23,7 +23,9 @@ import org.eclipse.slm.service_management.features.autonomy_policies.impl.persis
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence.AutonomyLevelJpaRepository;
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence.AutonomyPolicyVersionEntity;
 import org.eclipse.slm.service_management.features.autonomy_policies.impl.persistence.AutonomyPolicyVersionJpaRepository;
+import org.eclipse.slm.service_management.features.change_requests.api.Change;
 import org.eclipse.slm.service_management.features.change_requests.api.spi.ServiceInstanceTargets;
+import org.eclipse.slm.service_management.features.change_requests.api.spi.VersionContentHash;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -63,6 +65,7 @@ public class AutonomyPolicyService {
     private final CurrentActor actor;
     private final ObjectProvider<org.eclipse.slm.common.keycloak.config.KeycloakAdminClient> keycloakAdminClient;
     private final ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets;
+    private final ObjectProvider<VersionContentHash> versionContentHash;
     private final Clock clock;
     private final boolean requireDistinctApprover;
     private final Duration reviewReminderInterval;
@@ -75,6 +78,7 @@ public class AutonomyPolicyService {
                                  CurrentActor actor,
                                  ObjectProvider<org.eclipse.slm.common.keycloak.config.KeycloakAdminClient> keycloakAdminClient,
                                  ObjectProvider<ServiceInstanceTargets> serviceInstanceTargets,
+                                 ObjectProvider<VersionContentHash> versionContentHash,
                                  Optional<Clock> clock,
                                  @Value("${service-management.autonomy-policies.require-distinct-approver:true}")
                                  boolean requireDistinctApprover,
@@ -88,6 +92,7 @@ public class AutonomyPolicyService {
         this.actor = actor;
         this.keycloakAdminClient = keycloakAdminClient;
         this.serviceInstanceTargets = serviceInstanceTargets;
+        this.versionContentHash = versionContentHash;
         this.clock = clock.orElse(Clock.systemUTC());
         this.requireDistinctApprover = requireDistinctApprover;
         this.reviewReminderInterval = reviewReminderInterval;
@@ -127,6 +132,7 @@ public class AutonomyPolicyService {
         PolicySpecValidator.validate(spec);
         var json = PolicyJson.toCanonicalJson(spec);
         var entity = new AutonomyPolicyVersionEntity(UUID.randomUUID(), 1, json, PolicyJson.sha256(json), actor.id());
+        entity.setVersionContentHashesJson(PolicyJson.toJson(currentVersionHashes(spec)));
         versions.save(entity);
         levels.save(new AutonomyLevelEntity(entity.getPolicyId()));
         audit(entity.getPolicyId(), 1, AutonomyAuditAction.POLICY_CREATED, null, spec.name());
@@ -148,6 +154,7 @@ public class AutonomyPolicyService {
         } else {
             draft = new AutonomyPolicyVersionEntity(policyId, latest.getVersion() + 1, json, hash, actor.id());
         }
+        draft.setVersionContentHashesJson(PolicyJson.toJson(currentVersionHashes(spec)));
         versions.save(draft);
         audit(policyId, draft.getVersion(), AutonomyAuditAction.POLICY_UPDATED, null, null);
         return toDto(draft);
@@ -176,6 +183,7 @@ public class AutonomyPolicyService {
         }
         var spec = PolicyJson.fromJson(draft.getSpecJson());
         checkNoOverlap(policyId, spec);
+        requireVersionsUnchangedSinceDraft(draft, spec);
 
         var now = now();
         versions.findByPolicyIdAndStatus(policyId, AutonomyPolicyStatus.APPROVED).ifPresent(previous -> {
@@ -481,10 +489,90 @@ public class AutonomyPolicyService {
             return requireHuman(policy, AutonomyLevel.PROPOSE_ONLY, "Autonomy is switched off globally");
         }
         var level = findLevel(policy.policyId()).getLevel();
-        return perTarget == null
+        var result = perTarget == null
                 ? AutonomyPolicyEvaluator.evaluate(proposal, policy, level, changeRequestHistory, now())
                 : AutonomyPolicyEvaluator.evaluateTargets(proposal, perTarget, policy, level, changeRequestHistory,
                         now());
+        if (level == AutonomyLevel.PROPOSE_ONLY) {
+            return result;
+        }
+        var changed = changedVersions(policy, perTarget == null ? List.of(proposal) : perTarget);
+        if (changed.isEmpty()) {
+            return result;
+        }
+        var reasons = new java.util.ArrayList<>(result.reasons());
+        reasons.addAll(changed);
+        return new AutonomyEvaluation(AutonomyDecision.REQUIRE_HUMAN, policy.policyId(), policy.version(), level, null,
+                null, List.copyOf(reasons));
+    }
+
+    /**
+     * Why the target versions of the proposals are not the ones the policy was approved with. A policy lists versions
+     * by id, but the content of a version can change as long as it is not in use: only the content recorded with the
+     * policy is approved, whoever changed it. Versions the policy does not list are left to the evaluator.
+     */
+    private List<String> changedVersions(AutonomyPolicy policy, List<ChangeProposal> proposals) {
+        var listed = listedVersions(policy.spec());
+        var targetVersions = proposals.stream().flatMap(p -> p.changes().stream())
+                .filter(c -> Change.KEY_VERSION.equals(c.key()) && listed.contains(c.newValue()))
+                .map(ChangeProposal.Change::newValue).distinct().toList();
+        if (targetVersions.isEmpty()) {
+            return List.of();
+        }
+        var recorded = recordedVersionHashes(findVersion(policy.policyId(), policy.version()));
+        var reasons = new java.util.ArrayList<String>();
+        for (var version : targetVersions) {
+            var hash = recorded.get(version);
+            if (hash == null) {
+                reasons.add("The policy was approved without the content of version " + version
+                        + ": a new policy version has to be approved");
+            } else if (!hash.equals(currentVersionHash(version).orElse(null))) {
+                reasons.add("The content of version " + version + " has changed since the policy was approved");
+            }
+        }
+        return reasons;
+    }
+
+    /** The approver decides on the versions as they were when the draft was saved. */
+    private void requireVersionsUnchangedSinceDraft(AutonomyPolicyVersionEntity draft, AutonomyPolicySpec spec) {
+        var recorded = recordedVersionHashes(draft);
+        var current = currentVersionHashes(spec);
+        var changed = listedVersions(spec).stream()
+                .filter(v -> !java.util.Objects.equals(recorded.get(v), current.get(v))).toList();
+        if (!changed.isEmpty()) {
+            throw new AutonomyPolicyConflictException("The content of the service offering versions " + changed
+                    + " has changed since the draft was saved: check them and save the draft again");
+        }
+    }
+
+    private static java.util.Map<String, String> recordedVersionHashes(AutonomyPolicyVersionEntity entity) {
+        return entity.getVersionContentHashesJson() == null ? java.util.Map.of()
+                : PolicyJson.mapFromJson(entity.getVersionContentHashesJson());
+    }
+
+    /** Current content hashes of the versions a spec lists by id; unknown versions are left out. */
+    private java.util.Map<String, String> currentVersionHashes(AutonomyPolicySpec spec) {
+        var hashes = new java.util.TreeMap<String, String>();
+        listedVersions(spec).forEach(v -> currentVersionHash(v).ifPresent(hash -> hashes.put(v, hash)));
+        return hashes;
+    }
+
+    private Optional<String> currentVersionHash(String versionId) {
+        var hashes = versionContentHash.getIfAvailable();
+        if (hashes == null) {
+            return Optional.empty();
+        }
+        try {
+            return hashes.hashOf(UUID.fromString(versionId));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();   // no version id
+        }
+    }
+
+    private static List<String> listedVersions(AutonomyPolicySpec spec) {
+        return spec.envelope().allowedChanges().stream()
+                .filter(a -> Change.KEY_VERSION.equals(a.key()) && a.allowedValues() != null)
+                .flatMap(a -> a.allowedValues().stream()).filter(java.util.Objects::nonNull).distinct().toList();
     }
 
     private static AutonomyEvaluation requireHuman(AutonomyPolicy policy, AutonomyLevel level, String reason) {
