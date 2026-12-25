@@ -1,5 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.deployment;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.MaskedSecretWithoutValueException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.OfferingSecrets;
 import org.eclipse.slm.service_management.features.service_deployment.impl.jobs.RequestChannel;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedJobType;
 import org.eclipse.slm.service_management.features.service_deployment.api.gates.GatedServiceJob;
@@ -110,6 +112,18 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         serviceOrder.setServiceOptionValues(serviceOptionValues);
     }
 
+    /** A mask sent back for an option (default value of type PASSWORD the caller does not see) is its default value. */
+    static void applyDefaultValuesOfMaskedServiceOptions(ServiceOfferingVersion serviceOfferingVersion,
+                                                         ServiceOrder serviceOrder) {
+        serviceOrder.setServiceOptionValues(new ArrayList<>(serviceOrder.getServiceOptionValues().stream()
+                .map(value -> OfferingSecrets.isMasked(serviceOfferingVersion, value.getServiceOptionId(), value.getValue())
+                        ? new ServiceOptionValue(value.getServiceOptionId(),
+                                OfferingSecrets.defaultOf(serviceOfferingVersion, value.getServiceOptionId())
+                                        .orElseThrow(() -> new MaskedSecretWithoutValueException(value.getServiceOptionId())))
+                        : value)
+                .toList()));
+    }
+
     @Override
     public Optional<GatedServiceJob> orderServiceOfferingById(UUID serviceOfferingId, UUID serviceOfferingVersionId,
                                          ServiceOrder serviceOrder,
@@ -119,6 +133,7 @@ public class ServiceOfferingOrderHandler implements ServiceOfferingOrderService 
         var serviceOfferingVersion = this.serviceOfferingVersionHandler
                 .getServiceOfferingVersionById(serviceOfferingId, serviceOfferingVersionId);
         applyDefaultValuesOfNonEditableServiceOptions(serviceOfferingVersion, serviceOrder);
+        applyDefaultValuesOfMaskedServiceOptions(serviceOfferingVersion, serviceOrder);
         this.checkDependencies(serviceOfferingVersion, serviceOrder, jwtAuthenticationToken);
         // The id of the new service instance is decided here (a value sent by the client is ignored), as the
         // deployment variables AAS_CLIENT_ID and SLM_CLIENT_ID depend on it

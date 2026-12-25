@@ -50,6 +50,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest({ServiceOfferingRestController.class, ServiceOfferingVersionsRestController.class})
@@ -200,6 +201,28 @@ class ServiceOfferingWritePermissionsTest extends AbstractRestControllerIT {
         for (var path : List.of("/services/offerings", OFFERING_PATH + "/versions", VERSION_PATH, VERSION_PATH + "/bill-of-materials")) {
             mockMvc.perform(get(path).with(user(List.of(), "slm-user"))).andExpect(status().isOk());
         }
+    }
+
+    @Test
+    void onlyThoseWhoMayChangeTheOfferingSeeSecretValues() throws Exception {
+        var definition = new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.filearchive.FileArchiveDeploymentDefinition();
+        definition.setSecretVariables(java.util.Map.of("pw", "hunter2"));
+        var version = new ServiceOfferingVersion(VERSION, null, "1.0.0", definition);
+        when(versionHandler.getServiceOfferingVersionById(OFFERING, VERSION)).thenReturn(version);
+        when(versionHandler.getServiceOfferingVersionsOfServiceOffering(OFFERING)).thenReturn(List.of(version));
+
+        for (var path : List.of(OFFERING_PATH + "/versions", VERSION_PATH)) {
+            for (var caller : List.of(developerOf(VENDOR), user(List.of(), "slm-user", "slm-admin"), apiKey())) {
+                mockMvc.perform(get(path).with(caller)).andExpect(status().isOk())
+                        .andExpect(content().string(org.hamcrest.Matchers.containsString("hunter2")));
+            }
+            for (var caller : List.of(developerOf(OTHER_VENDOR), user(List.of("/userGroups/team-a"), "slm-user"))) {
+                mockMvc.perform(get(path).with(caller)).andExpect(status().isOk())
+                        .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("hunter2"))))
+                        .andExpect(content().string(org.hamcrest.Matchers.containsString("******")));
+            }
+        }
+        assertEquals("hunter2", definition.getSecretVariables().get("pw"));
     }
 
     private void perform(Write write, RequestPostProcessor caller, int expectedStatus) throws Exception {

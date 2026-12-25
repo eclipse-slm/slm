@@ -3,6 +3,7 @@ package org.eclipse.slm.service_management.features.service_deployment.impl.depl
 import org.eclipse.slm.service_management.features.service_deployment.api.deployment.ServiceOrder;
 import org.eclipse.slm.service_management.features.service_deployment.impl.deployment.dockercontainer.DockerContainerServiceOfferingOrderUtil;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.docker.container.DockerContainerDeploymentDefinition;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.MaskedSecretWithoutValueException;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOption;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionCategory;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionType;
@@ -64,6 +65,27 @@ class ServiceOfferingOrderHandlerTest {
     private static Map<String, Object> values(ServiceOrder order) {
         return order.getServiceOptionValues().stream()
                 .collect(Collectors.toMap(ServiceOptionValue::getServiceOptionId, ServiceOptionValue::getValue));
+    }
+
+    private static ServiceOption passwordOption(String key, Object defaultValue) {
+        return new ServiceOption("", key, key, "", ServiceOptionType.ENVIRONMENT_VARIABLE, defaultValue,
+                ServiceOptionValueType.PASSWORD, false, true);
+    }
+
+    @Test
+    @DisplayName("A masked password is ordered with its default value, other values stay")
+    void maskedPasswordGetsItsDefaultValue() {
+        var version = dockerContainerVersion(passwordOption("PW", "hunter2"), passwordOption("OWN", "default"),
+                envOption("TEXT", "x", true));
+        var order = order(new ServiceOptionValue("PW", "******"), new ServiceOptionValue("OWN", "mine"),
+                new ServiceOptionValue("TEXT", "******"));
+
+        ServiceOfferingOrderHandler.applyDefaultValuesOfMaskedServiceOptions(version, order);
+
+        assertThat(values(order)).isEqualTo(Map.of("PW", "hunter2", "OWN", "mine", "TEXT", "******"));
+        var withoutDefault = dockerContainerVersion(passwordOption("PW", null));
+        assertThatThrownBy(() -> ServiceOfferingOrderHandler.applyDefaultValuesOfMaskedServiceOptions(withoutDefault,
+                order(new ServiceOptionValue("PW", "******")))).isInstanceOf(MaskedSecretWithoutValueException.class);
     }
 
     @Test

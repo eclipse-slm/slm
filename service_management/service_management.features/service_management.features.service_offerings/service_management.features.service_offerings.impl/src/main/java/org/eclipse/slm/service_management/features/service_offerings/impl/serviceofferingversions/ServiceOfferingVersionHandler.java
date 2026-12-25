@@ -1,5 +1,7 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.MaskedSecretWithoutValueException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.OfferingSecrets;
 import org.eclipse.slm.service_management.features.service_offerings.api.servicevendors.exceptions.ServiceVendorAccessDenied;
 import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose.DockerComposeFileParser;
 import org.eclipse.slm.service_management.features.service_deployment.api.deploymentdefinitions.dockercompose.InvalidDockerComposeFileException;
@@ -248,6 +250,11 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
         // Check if service offering exists
         var serviceOffering = this.serviceOfferingHandler
                 .getServiceOfferingById(serviceOfferingVersion.getServiceOffering().getId());
+        // First, so that all checks and the content hash see the values. Only values of the same offering are restored
+        var serviceOfferingId = serviceOffering.getId();
+        OfferingSecrets.restore(serviceOfferingVersion, this.serviceOfferingVersionJpaRepository
+                .findById(serviceOfferingVersion.getId())
+                .filter(stored -> serviceOfferingId.equals(stored.getServiceOffering().getId())).orElse(null));
 
         if (replaceDependencies) {
             this.checkDependencies(serviceOffering.getId(), serviceOfferingVersion.getDependencies());
@@ -815,6 +822,9 @@ public class ServiceOfferingVersionHandler implements ServiceOfferingGitUpdaterL
             } catch (InvalidServiceOfferingVersionDependencyException e) {
                 LOG.error("Skipping version '" + newServiceOfferingVersion.getVersion() + "' of service offering "
                         + serviceOffering + ", its dependencies are invalid: " + e.getMessage());
+            } catch (MaskedSecretWithoutValueException e) {
+                LOG.error("Skipping version '" + newServiceOfferingVersion.getVersion() + "' of service offering "
+                        + serviceOffering + ": " + e.getMessage());
             } catch (InvalidDockerComposeFileException e) {
                 LOG.error("Skipping version '" + newServiceOfferingVersion.getVersion() + "' of service offering "
                         + serviceOffering + ", its compose file is invalid: " + e.getMessage());

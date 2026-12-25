@@ -83,6 +83,47 @@ class ServiceOfferingVersionHandlerLockTest {
     }
 
     @Test
+    void versionInUseAcceptsItsOwnMaskedContentAndKeepsTheSecret() throws Exception {
+        inUse = true;
+        var stored = new FileArchiveDeploymentDefinition();
+        stored.setSecretVariables(java.util.Map.of("pw", "hunter2"));
+        saved.setDeploymentDefinition(stored);
+        var masked = new FileArchiveDeploymentDefinition();
+        masked.setSecretVariables(java.util.Map.of("pw", "******"));
+        var hash = saved.getContentHash();
+
+        handler.createOrUpdateServiceOfferingVersionWithId(new ServiceOfferingVersion(saved.getId(), offering, "1.0.0", masked));
+
+        assertThat(((FileArchiveDeploymentDefinition) saved.getDeploymentDefinition()).getSecretVariables())
+                .containsEntry("pw", "hunter2");
+        assertThat(saved.getContentHash()).isEqualTo(hash);
+    }
+
+    @Test
+    void gitImportSkipsAVersionWithAMaskAndGoesOn() throws Exception {
+        var offeringHandler = (ServiceOfferingHandler) ReflectionTestUtils.getField(handler, "serviceOfferingHandler");
+        when(offeringHandler.createOrUpdateServiceOfferingWithId(any())).thenReturn(offering);
+        when(offeringHandler.saveServiceOffering(any())).thenAnswer(i -> i.getArgument(0));
+        var masked = new FileArchiveDeploymentDefinition();
+        masked.setSecretVariables(java.util.Map.of("pw", "******"));
+
+        handler.onNewServiceOfferingVersionsDetected(this,
+                new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.ServiceOfferingCreateOrUpdateRequest(),
+                List.of(imported("2.0.0", masked), imported("3.0.0", new FileArchiveDeploymentDefinition())));
+
+        assertThat(offering.getVersions()).extracting(ServiceOfferingVersion::getVersion).containsExactly("1.0.0", "3.0.0");
+    }
+
+    private static org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionDTOApi imported(
+            String version, FileArchiveDeploymentDefinition definition) {
+        var dto = new org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.ServiceOfferingVersionDTOApi();
+        dto.setId(UUID.randomUUID());
+        dto.setVersion(version);
+        dto.setDeploymentDefinition(definition);
+        return dto;
+    }
+
+    @Test
     void versionInUseCannotBeDeleted() {
         inUse = true;
 

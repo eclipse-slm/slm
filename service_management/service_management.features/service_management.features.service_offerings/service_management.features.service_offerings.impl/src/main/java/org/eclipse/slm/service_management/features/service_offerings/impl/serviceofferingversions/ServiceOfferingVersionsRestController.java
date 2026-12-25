@@ -1,5 +1,6 @@
 package org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferingversions;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.OfferingSecrets;
 import org.eclipse.slm.service_management.features.service_offerings.impl.serviceofferings.ServiceOfferingWriteGuard;
 import org.eclipse.slm.service_management.features.service_offerings.impl.servicevendors.ServiceVendorGuard.ApiKey;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -55,7 +56,11 @@ public class ServiceOfferingVersionsRestController implements ServiceOfferingVer
                 .mapAll(serviceOfferingVersions, ServiceOfferingVersionDTOApi.class);
         var versionIdsWithBillOfMaterials = this.serviceOfferingVersionHandler.getVersionIdsWithBillOfMaterials(
                 serviceOfferingVersions.stream().map(ServiceOfferingVersion::getId).toList());
+        var maySeeSecrets = this.writeGuard.maySeeSecrets(serviceOfferingId);
         for (var dto : serviceOfferingVersionsDTOApi) {
+            if (!maySeeSecrets) {
+                OfferingSecrets.mask(dto);
+            }
             dto.setHasBillOfMaterials(versionIdsWithBillOfMaterials.contains(dto.getId()));
         }
 
@@ -73,6 +78,9 @@ public class ServiceOfferingVersionsRestController implements ServiceOfferingVer
                 .map(serviceOfferingVersion, ServiceOfferingVersionDTOApi.class);
         serviceOfferingVersionDTOApi.setHasBillOfMaterials(
                 this.serviceOfferingVersionHandler.hasBillOfMaterials(serviceOfferingVersionId));
+        if (!this.writeGuard.maySeeSecrets(serviceOfferingId)) {
+            OfferingSecrets.mask(serviceOfferingVersionDTOApi);
+        }
 
         return ResponseEntity.ok(serviceOfferingVersionDTOApi);
     }

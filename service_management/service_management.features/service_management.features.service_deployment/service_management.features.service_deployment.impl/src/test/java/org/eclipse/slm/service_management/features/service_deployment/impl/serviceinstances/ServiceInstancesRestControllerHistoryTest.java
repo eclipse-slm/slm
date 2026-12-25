@@ -25,7 +25,7 @@ class ServiceInstancesRestControllerHistoryTest {
     @BeforeEach
     void setUp() {
         handler = mock(ServiceInstancesHandler.class);
-        controller = new ServiceInstancesRestController(handler, null);
+        controller = new ServiceInstancesRestController(handler, null, mock(ServiceInstanceSecrets.class));
         SecurityContextHolder.getContext().setAuthentication(jwt());
     }
 

@@ -546,6 +546,29 @@ in again before it takes effect.
 With the API key of the service, offerings, versions, bills of materials, service repositories and service categories can
 only be created or updated with `PUT`, which is what the initializer does.
 
+### Secret values
+
+The following values of a version are only returned to those who may change the offering (developers of the vendor,
+administrators and the API key of the service). Everybody else gets `******` instead:
+
+* the default value of a service option of type `PASSWORD`, and the environment variable of a `DOCKER_CONTAINER` offering
+  this option belongs to,
+* fixed values in `secretVariables` of a `FILE_ARCHIVE` offering. References such as `${DB_PASSWORD}` are not masked.
+
+The same default values are masked in the orders and details of a service instance. In the text of compose files, env
+files and manifests, the values listed above are masked as well, but SLM cannot recognise other passwords there: every
+signed-in user can read them. The same applies to uploaded files and to options of another type than `PASSWORD`. Do not
+write passwords there, define an option of type `PASSWORD` instead, best without a default value.
+
+A masked value in a request means "unchanged":
+
+* When a version is saved, the stored value is kept. If there is none (e.g. in a new version), the request is refused
+  with HTTP 400.
+* In an order, it stands for the default value of the option; in an update of a service instance, for its current value.
+
+The comparison of two versions in a [change request](change-requests.md) never shows these values, not even to
+developers of the vendor. A value that differs between the versions is shown as `****** (changed)`.
+
 An offering from a Git repository belongs to the vendor the repository was added for. A different `serviceVendorId` in
 `fabos.yaml` is ignored (with a warning in the log). If the `id` in the file is the one of an existing offering of another
 vendor, the import is refused.
