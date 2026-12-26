@@ -66,7 +66,7 @@
     "material-design-icons-iconfont": "^6.7.0",
     "moment": "^2.29.4",
     "pinia-plugin-persistedstate": "^4.7.1",
-    "sass": "^1.109.0",
+    "sass": "^2.3.0",
     "sockjs-client": "^1.5.1",
     "stomp-websocket": "^2.3.4-next",
     "typescript": "^5.7.3",
