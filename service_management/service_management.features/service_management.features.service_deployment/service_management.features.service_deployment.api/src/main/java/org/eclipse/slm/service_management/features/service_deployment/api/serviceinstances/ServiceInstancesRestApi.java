@@ -101,7 +101,7 @@ public interface ServiceInstancesRestApi {
     @Operation(summary = "Get orders of service instance")
     ResponseEntity<List<ServiceOrder>> getOrdersOfServiceInstance(
             @PathVariable(name = "serviceInstanceId") UUID serviceInstanceId
-    ) throws ServiceInstanceNotFoundException;
+    ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException;
 
     @RequestMapping(value = "/{serviceInstanceId}/details", method = RequestMethod.GET)
     @Operation(summary = "Get details of service instance")

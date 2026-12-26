@@ -13,9 +13,10 @@ public interface VersionContentHash {
 
     /**
      * The hashed content of the version as readable text (indented canonical JSON), from which the diff of a change
-     * request is built; empty if the version is unknown.
+     * request is built; empty if the version is unknown. Secret values are masked; one that differs from the value in
+     * the base version (null: no comparison) is marked as changed.
      */
-    default Optional<String> contentOf(UUID serviceOfferingId, UUID serviceOfferingVersionId) {
+    default Optional<String> contentOf(UUID serviceOfferingId, UUID serviceOfferingVersionId, UUID baseVersionId) {
         return Optional.empty();
     }
 }

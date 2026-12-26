@@ -40,9 +40,13 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
 
     private final ServiceInstanceAccessHandler serviceInstanceAccessHandler;
 
+    private final ServiceInstanceSecrets serviceInstanceSecrets;
+
     @Autowired
     public ServiceInstancesRestController(ServiceInstancesHandler serviceInstancesHandler,
-                                          ServiceInstanceAccessHandler serviceInstanceAccessHandler) {
+                                          ServiceInstanceAccessHandler serviceInstanceAccessHandler,
+                                          ServiceInstanceSecrets serviceInstanceSecrets) {
+        this.serviceInstanceSecrets = serviceInstanceSecrets;
         this.serviceInstancesHandler = serviceInstancesHandler;
         this.serviceInstanceAccessHandler = serviceInstanceAccessHandler;
     }
@@ -133,10 +137,11 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
     @Override
     public ResponseEntity<List<ServiceOrder>> getOrdersOfServiceInstance(
             UUID serviceInstanceId
-    ) throws ServiceInstanceNotFoundException {
+    ) throws ServiceInstanceNotFoundException, ServiceOfferingNotFoundException {
         var jwtAuthenticationToken = (JwtAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
+        var serviceInstance = this.serviceInstancesHandler.getServiceInstanceOfUser(serviceInstanceId, jwtAuthenticationToken);
         var orders = this.serviceInstancesHandler.getOrdersOfServiceInstance(serviceInstanceId, jwtAuthenticationToken);
-        return ResponseEntity.ok(orders);
+        return ResponseEntity.ok(this.serviceInstanceSecrets.mask(serviceInstance, orders));
     }
 
     @Override
@@ -148,7 +153,7 @@ public class ServiceInstancesRestController implements ServiceInstancesRestApi {
         var serviceInstanceDetails = this.serviceInstancesHandler
                 .getServiceInstanceDetails(jwtAuthenticationToken, serviceInstanceId);
 
-        return ResponseEntity.ok(serviceInstanceDetails);
+        return ResponseEntity.ok(this.serviceInstanceSecrets.mask(serviceInstanceDetails));
     }
 
     @Override

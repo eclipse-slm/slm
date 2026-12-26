@@ -279,6 +279,20 @@ class ServiceUpdateHandlerTest {
     }
 
     @Test
+    void maskedPasswordKeepsTheCurrentValueOrGetsTheDefaultOfTheVersion() {
+        targetVersion.setServiceOptionCategories(List.of(new ServiceOptionCategory(1L, "Common", List.of(
+                new ServiceOption("", "PW", "PW", "", ServiceOptionType.ENVIRONMENT_VARIABLE, "default",
+                        ServiceOptionValueType.PASSWORD, false, true)))));
+        var masked = List.of(new ServiceOptionValue("PW", "******"));
+
+        assertThat(ServiceUpdateHandler.withoutMasks(targetVersion, List.of(new ServiceOptionValue("PW", "mine")), masked)).isEmpty();
+        assertThat(ServiceUpdateHandler.withoutMasks(targetVersion, List.of(), masked))
+                .containsExactly(new ServiceOptionValue("PW", "default"));
+        var changed = List.of(new ServiceOptionValue("PW", "new"));
+        assertThat(ServiceUpdateHandler.withoutMasks(targetVersion, List.of(), changed)).isEqualTo(changed);
+    }
+
+    @Test
     void fixedUnknownAndRepeatedOptionsAreRejectedBeforeAnyJob() {
         targetVersion.setServiceOptionCategories(List.of(new ServiceOptionCategory(0L, "App", List.of(
                 option("LIMIT", ServiceOptionValueType.INTEGER, true), option("FIXED", ServiceOptionValueType.STRING, false),

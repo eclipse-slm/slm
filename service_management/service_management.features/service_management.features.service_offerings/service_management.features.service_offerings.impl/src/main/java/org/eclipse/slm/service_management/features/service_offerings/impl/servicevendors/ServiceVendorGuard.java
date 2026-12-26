@@ -30,11 +30,15 @@ public class ServiceVendorGuard {
 
     /** @throws ServiceVendorAccessDenied if the caller may not manage the vendor */
     public void check(UUID serviceVendorId, ApiKey apiKey) {
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (!this.mayManage(authentication, serviceVendorId, apiKey)) {
+        if (!this.mayManage(serviceVendorId, apiKey)) {
             throw new ServiceVendorAccessDenied("Only administrators and developers of service vendor '" + serviceVendorId
                     + "' may manage its service offerings and repositories");
         }
+    }
+
+    /** Whether the caller may manage the vendor, e.g. to see what only its developers may see */
+    public boolean mayManage(UUID serviceVendorId, ApiKey apiKey) {
+        return this.mayManage(SecurityContextHolder.getContext().getAuthentication(), serviceVendorId, apiKey);
     }
 
     private boolean mayManage(Authentication authentication, UUID serviceVendorId, ApiKey apiKey) {

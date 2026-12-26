@@ -36,6 +36,12 @@ public class ServiceOfferingWriteGuard {
         this.checkVendor(serviceOffering.getServiceVendor().getId(), apiKey);
     }
 
+    /** Whether the caller sees the secret values in the versions of the offering: only those who may change them. */
+    public boolean maySeeSecrets(UUID serviceOfferingId) throws ServiceOfferingNotFoundException {
+        var serviceOffering = this.serviceOfferingHandler.getServiceOfferingById(serviceOfferingId);
+        return this.serviceVendorGuard.mayManage(serviceOffering.getServiceVendor().getId(), ApiKey.ALLOWED);
+    }
+
     /**
      * The caller may create the offering or update the stored one. An update can move the offering to another vendor,
      * so both the current and the new vendor are checked.

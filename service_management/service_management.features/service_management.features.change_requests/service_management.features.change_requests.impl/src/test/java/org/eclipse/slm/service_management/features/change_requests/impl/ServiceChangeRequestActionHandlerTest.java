@@ -71,7 +71,7 @@ class ServiceChangeRequestActionHandlerTest {
             }
 
             @Override
-            public Optional<String> contentOf(UUID offering, UUID version) {
+            public Optional<String> contentOf(UUID offering, UUID version, UUID base) {
                 return Optional.ofNullable(contents.get(version));
             }
         };

@@ -26,11 +26,17 @@ object ServiceOfferingVersionContentHash {
 
     /**
      * The hashed content as indented canonical JSON, one value per line: the base of the diff a change request shows
-     * between two versions.
+     * between two versions. Secret values are masked (see [OfferingSecrets]); one that differs from the value in the
+     * base version is marked as changed.
      */
     @JvmStatic
-    fun canonicalJson(version: ServiceOfferingVersion): String =
-        mapper.writerWithDefaultPrettyPrinter().writeValueAsString(canonicalTree(version))
+    fun maskedCanonicalJson(version: ServiceOfferingVersion, base: ServiceOfferingVersion?): String {
+        val tree = canonicalTree(version)
+        val baseTree = base?.let { canonicalTree(it) }
+        OfferingSecrets.mask(tree.get("deploymentDefinition"), tree.get("serviceOptionCategories"),
+            baseTree?.get("deploymentDefinition"), baseTree?.get("serviceOptionCategories"))
+        return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(tree)
+    }
 
     private fun canonicalTree(version: ServiceOfferingVersion): JsonNode {
         val root = JsonNodeFactory.instance.objectNode()

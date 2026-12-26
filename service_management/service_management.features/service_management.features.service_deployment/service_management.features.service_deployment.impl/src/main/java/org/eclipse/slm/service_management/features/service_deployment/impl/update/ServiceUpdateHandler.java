@@ -1,5 +1,7 @@
 package org.eclipse.slm.service_management.features.service_deployment.impl.update;
 
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.exceptions.MaskedSecretWithoutValueException;
+import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferingversions.OfferingSecrets;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValueType;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOptionValue;
 import org.eclipse.slm.service_management.features.service_offerings.api.serviceofferings.options.ServiceOption;
@@ -156,8 +158,9 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
         var updateServiceOrder = new ServiceOrder();
         updateServiceOrder.setServiceInstanceId(latestServiceOrder.getServiceInstanceId());
         updateServiceOrder.setDeploymentCapabilityServiceId(latestServiceOrder.getDeploymentCapabilityServiceId());
-        updateServiceOrder.setServiceOptionValues(mergeOptionValues(
-                valuesOfExistingOptions(serviceOfferingVersion, latestServiceOrder.getServiceOptionValues()), optionValues));
+        var currentOptionValues = valuesOfExistingOptions(serviceOfferingVersion, latestServiceOrder.getServiceOptionValues());
+        updateServiceOrder.setServiceOptionValues(mergeOptionValues(currentOptionValues,
+                withoutMasks(serviceOfferingVersion, currentOptionValues, optionValues)));
 
         var serviceHoster = this.getServiceHoster(jwtAuthenticationToken, latestServiceOrder.getDeploymentCapabilityServiceId());
         var deploymentCapability = (DeploymentCapability)serviceHoster.getCapabilityService().getCapability();
@@ -278,6 +281,25 @@ public class ServiceUpdateHandler extends AbstractServiceDeploymentHandler {
                 .map(ServiceOption::getId)
                 .collect(Collectors.toSet());
         return values.stream().filter(value -> existing.contains(value.getServiceOptionId())).toList();
+    }
+
+    /** A mask sent back for a secret option keeps its current value; without one the default value of the version counts. */
+    static List<ServiceOptionValue> withoutMasks(ServiceOfferingVersion version, List<ServiceOptionValue> current,
+                                                 List<ServiceOptionValue> changed) {
+        if (changed == null) {
+            return null;
+        }
+        var result = new ArrayList<ServiceOptionValue>();
+        for (var value : changed) {
+            var id = value.getServiceOptionId();
+            if (!OfferingSecrets.isMasked(version, id, value.getValue())) {
+                result.add(value);
+            } else if (current.stream().noneMatch(c -> c.getServiceOptionId().equals(id))) {
+                result.add(new ServiceOptionValue(id, OfferingSecrets.defaultOf(version, id)
+                        .orElseThrow(() -> new MaskedSecretWithoutValueException(id))));
+            }
+        }
+        return result;
     }
 
     /** Copies of the current values, with the new ones in place of or in addition to them. */

@@ -23,7 +23,8 @@ waiting for a production window in [Production Windows](./production-windows.md)
 The SLM shows what a change request does as a **diff that it builds itself** when the change request is created: the
 content of the version the instance runs now against the target version (deployment definition, options, requirements,
 ports, dependencies, post-deployment check), as unified diff. For a new instance the whole target version is shown as
-added. A diff text sent by the requester is ignored, so an agent cannot describe its change differently from what it
+added. Secret values are masked, a changed one is shown as `****** (changed)` (see
+[secret values](service-offerings.md#secret-values)). A diff text sent by the requester is ignored, so an agent cannot describe its change differently from what it
 does. A link to an external diff (e.g. a merge request) can still be attached as *diff reference*; it is shown as
 declared by the requester. The values of the options are listed separately under *changes* with the value installed now
 and the new one, secret ones masked.

@@ -191,13 +191,13 @@ class ServiceChangeRequestActionHandler implements ChangeRequestActionHandler {
         if (contents.isEmpty()) {
             return null;
         }
-        var to = contents.get().contentOf(cr.serviceOfferingId(), cr.toVersionId());
+        var to = contents.get().contentOf(cr.serviceOfferingId(), cr.toVersionId(), cr.fromVersionId());
         if (to.isEmpty()) {
             return null;
         }
         String from = null;
         if (cr.fromVersionId() != null) {
-            var before = contents.get().contentOf(cr.serviceOfferingId(), cr.fromVersionId());
+            var before = contents.get().contentOf(cr.serviceOfferingId(), cr.fromVersionId(), null);
             if (before.isEmpty()) {
                 return null;
             }

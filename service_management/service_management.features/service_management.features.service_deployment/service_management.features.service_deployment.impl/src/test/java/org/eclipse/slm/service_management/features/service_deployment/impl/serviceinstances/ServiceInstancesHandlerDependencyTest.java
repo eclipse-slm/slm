@@ -233,7 +233,7 @@ class ServiceInstancesHandlerDependencyTest {
     @Test
     void directRestUpdateGoesThroughTheCheck() {
         SecurityContextHolder.getContext().setAuthentication(jwt());
-        var controller = new ServiceInstancesRestController(handler(OfferingDependencyEnforcement.ENFORCE), null);
+        var controller = new ServiceInstancesRestController(handler(OfferingDependencyEnforcement.ENFORCE), null, null);
 
         assertThatThrownBy(() -> controller.updateServiceInstanceToVersion(agentInstance.getId(), agent2.getId()))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
@@ -247,7 +247,7 @@ class ServiceInstancesHandlerDependencyTest {
     @Test
     void dependencyCheckEndpointReportsBothDirectionsWithoutStartingAnything() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(jwt());
-        var controller = new ServiceInstancesRestController(handler(OfferingDependencyEnforcement.ENFORCE), null);
+        var controller = new ServiceInstancesRestController(handler(OfferingDependencyEnforcement.ENFORCE), null, null);
 
         assertThat(controller.checkServiceInstanceVersionChangeDependencies(modelServerInstance.getId(),
                 modelServer1.getId()).getBody()).singleElement()
@@ -317,7 +317,7 @@ class ServiceInstancesHandlerDependencyTest {
     @Test
     void removalDependencyCheckEndpointReportsDependentsWithoutUndeploying() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(jwt());
-        var controller = new ServiceInstancesRestController(handler(OfferingDependencyEnforcement.ENFORCE), null);
+        var controller = new ServiceInstancesRestController(handler(OfferingDependencyEnforcement.ENFORCE), null, null);
 
         assertThat(controller.checkServiceInstanceRemovalDependencies(modelServerInstance.getId()).getBody())
                 .singleElement()
