@@ -34,6 +34,9 @@ updates:
       # revisit when typescript-eslint supports TS >= 7.1.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # vite 8 only accepts sass ^1.70 as optional peer; npm install in the UI Dockerfile fails with sass 2.
+      - dependency-name: "sass"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         applies-to: version-updates
