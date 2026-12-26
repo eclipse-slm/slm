@@ -141,7 +141,7 @@
         <wiremock-spring-boot.version>4.4.5</wiremock-spring-boot.version>
         <spring.statemachine.version>4.0.2</spring.statemachine.version>
         <springaddons-c4-soft.version>9.8.0</springaddons-c4-soft.version>
-        <springdoc.openapi.version>3.3.0</springdoc.openapi.version>
+        <springdoc.openapi.version>3.3.1</springdoc.openapi.version>
         <swagger.version>3.0.0</swagger.version>
         <keycloak.version>26.0.13</keycloak.version>
         <migbase.version>2.2</migbase.version>
@@ -157,13 +157,13 @@
         <aas.sdk.version>3.0.0-SNAPSHOT</aas.sdk.version>
         <!-- iCalendar (RFC 5545) of the IDTA 02067 production calendars, see the production windows of resource_management;
              4.1.1: the newest version with a license in ClearlyDefined (BSD-3-Clause) -->
-        <ical4j.version>4.5.1</ical4j.version>
+        <ical4j.version>4.5.2</ical4j.version>
         <vault.client.version>1.2.1</vault.client.version>
         <ansible.service.version>1.2.0-SNAPSHOT</ansible.service.version>
         <consul.client.version>1.1.1</consul.client.version>
         <minio.version>9.0.4</minio.version>
         <commons.io.version>2.22.0</commons.io.version>
-        <uuid.generator.version>5.2.0</uuid.generator.version>
+        <uuid.generator.version>5.2.1</uuid.generator.version>
         <resteasy.version>7.0.6.Final</resteasy.version>
         <fastexcel.version>0.20.4</fastexcel.version>
         <jakarta.ws.version>4.0.0</jakarta.ws.version>
@@ -594,7 +594,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
-                <version>3.7.0</version>
+                <version>3.8.0</version>
                 <executions>
                     <execution>
                         <id>no-snapshot-dependencies-in-releases</id>
